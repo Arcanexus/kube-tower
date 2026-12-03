@@ -71,6 +71,30 @@ def release_dates(cycles: list[dict], cycle: str, newest: str) -> tuple[str, str
     return field(cycle, "latestReleaseDate"), field(newest, "releaseDate")
 
 
+def upgrades(cycles: list[dict], version: str) -> tuple[str, str, int, str, str]:
+    """The newer minor and major versions of `version`, from endoflife.date: (latest patch of the newest
+    cycle of the same major version, its release date, number of cycles of the same major version released
+    after this one, latest patch of the newest cycle of a higher major version, its release date).
+    Empty ("", 0) when there is none.
+    """
+    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return "", "", 0, "", ""
+    major, minor = _key(version)[:2]
+    numeric = [c for c in cycles if re.fullmatch(r"\d+\.\d+", str(c.get("cycle", "")))]
+    numeric.sort(key=lambda c: _key(str(c["cycle"])))
+
+    def latest(found: list[dict]) -> tuple[str, str]:
+        if not found:
+            return "", ""
+        c = found[-1]
+        when = c.get("latestReleaseDate") or c.get("releaseDate")
+        return str(c.get("latest") or c["cycle"]), when if isinstance(when, str) else ""
+
+    same = [c for c in numeric if _key(str(c["cycle"]))[0] == major and _key(str(c["cycle"]))[1] > minor]
+    higher = [c for c in numeric if _key(str(c["cycle"]))[0] > major]
+    return (*latest(same), len(same), *latest(higher))
+
+
 def _fixed_in(entry: dict, package: str, version: str) -> str:
     """The first fixed version after `version`, in its own cycle when there is one."""
     fixed = [
@@ -138,6 +162,9 @@ async def lookup(
             if component == "kubernetes" and cycles:
                 found.cycle, found.end_of_life, found.latest, found.newest_cycle = end_of_life(cycles, version)
                 found.latest_released, found.newest_released = release_dates(cycles, found.cycle, found.newest_cycle)
+                (found.minor_latest, found.minor_released, found.minors_behind, found.major_latest, found.major_released) = (
+                    upgrades(cycles, version)
+                )
             package = PACKAGES[component]
             try:
                 response = await http.post(

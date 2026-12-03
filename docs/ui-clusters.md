@@ -15,7 +15,7 @@ or *unreachable* with the error of the last scan. Then, side by side:
 | Block | Shows |
 | --- | --- |
 | **Ring** | The nodes split by kubelet version: green on the version of the API server, orange behind it, red unsupported. The number of nodes in the middle |
-| **Versions** | The Kubernetes version of the API server with an **EOL** tag when its release cycle is at (or near) its end of life, the date it is supported until, its latest patch and the newest release with their release dates; then each kubelet version with its number of nodes |
+| **Versions** | The Kubernetes version of the API server with an **EOL** tag when its release cycle is at (or near) its end of life; its support (green *Supported until* with the days left, orange within `kubernetesVersions.warnDays`, red *End of life since*); then [the upgrades it can take](#kubernetes-upgrades), one line per kind with its release date; then each kubelet version with its number of nodes |
 | **Vulnerabilities** | Two lines of critical, high and medium CVEs, each counted once: **Kubernetes**, those of the Kubernetes (API server, kubelets) and containerd versions of the cluster; **Images**, those of the images its pods run, with links to these images and to the outdated ones |
 | **CPU and memory** | With [krr](resources.md) on: the containers whose requests are *critical* or *warning* (links to the [Resources page](ui-resources.md) filtered on them), the CPU and memory requests now and as recommended, the krr score of the cluster |
 
@@ -28,7 +28,24 @@ Under them:
 - **Notes** (folded): a newer patch of the release, deprecated APIs still requested with no removal
   planned, and the OS images, container runtimes and kernels that are not the same on every node.
 
-## One card per node
+### Kubernetes upgrades
+
+Under the support of the release, the upgrades available for the version of the API server, one line each,
+colored by kind so the size of the jump shows at a glance:
+
+| Line | Color | Shows |
+| --- | --- | --- |
+| **Patch** | blue | The latest patch of the same release (`1.36.6` → `1.36.7`): bug and security fixes only. *Latest patch of 1.36* in green when it already runs |
+| **Minor** | yellow, orange from 2 releases behind | The latest patch of the newest release of the same major version (`1.37.3`), and below how many minor versions the cluster is behind. Kubernetes supports the last 3 releases: upgrade one minor version at a time |
+| **Major** | red | The latest patch of a newer major version, if Kubernetes ever publishes one |
+
+*Latest Kubernetes version* (green) replaces the lines when the cluster runs the latest patch of the newest
+release. The versions and dates come from [endoflife.date](#where-the-data-comes-from). The detail panel of
+a node shows the same lines for its kubelet.
+
+![Versions of a cluster: support, patch and minor upgrades](images/clusters-upgrades.png)
+
+
 
 The nodes are grouped by role (Control plane, Workers, `ingress`…), then by node group. Each card shows:
 
@@ -101,7 +118,7 @@ false` turns it off; without the permission, the scan reports the error and carr
 Click a node for its findings, role and node group, kubelet and kube-proxy versions (next to the API
 server's), container runtime, OS and kernel, CPU and memory capacity, pods running out of the maximum,
 instance type, zone and creation date. Then its Kubernetes and containerd versions with their release
-cycle, end of life and every known vulnerability (ID linked to OSV, severity, version that fixes it).
+cycle, end of life, the [upgrades](#kubernetes-upgrades) of its kubelet and every known vulnerability (ID linked to OSV, severity, version that fixes it).
 Below: the images its pods run, most vulnerable first, with
 their status and CVEs; click one for its own details.
 

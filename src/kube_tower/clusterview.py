@@ -186,6 +186,49 @@ def eol_findings(p: PlatformVersion | None, what: str, node: str, warn_days: int
     return found
 
 
+@dataclass(frozen=True)
+class Upgrade:
+    """A newer Kubernetes version than the one a cluster runs, by kind: patch (same cycle), minor (newer
+    cycle of the same major version) or major. `version` is "" for a patch when the latest patch already runs.
+    """
+
+    kind: str  # patch | minor | major
+    version: str
+    released: str = ""  # YYYY-MM-DD
+    behind: int = 0  # minor: number of newer cycles
+
+    @property
+    def level(self) -> str:
+        """The color of the upgrade: none (up to date), patch, minor, minor-far (2 cycles or more), major."""
+        if not self.version:
+            return "none"
+        return "minor-far" if self.kind == "minor" and self.behind >= 2 else self.kind
+
+    @property
+    def note(self) -> str:
+        if not self.version:
+            return "latest patch" if self.kind == "patch" else "up to date"
+        if self.kind == "minor":
+            return f"{self.behind} version{'s' if self.behind > 1 else ''} behind"
+        return "new major version" if self.kind == "major" else "bug and security fixes"
+
+
+def upgrades(p: PlatformVersion | None) -> list[Upgrade]:
+    """The patch, minor and major upgrades of a Kubernetes version, the patch one first; empty when its cycle
+    is unknown. The patch is always listed (up to date or not), the minor and major ones only when they exist.
+    """
+    if p is None or not p.cycle:
+        return []
+    found = [Upgrade("patch", p.latest if p.latest and p.latest != p.version else "", p.latest_released)]
+    if p.minor_latest:
+        found.append(Upgrade("minor", p.minor_latest, p.minor_released, p.minors_behind or 1))
+    elif p.newest_cycle and p.newest_cycle != p.cycle and not p.major_latest:  # snapshot of an older kube-tower
+        found.append(Upgrade("minor", p.newest_cycle, p.newest_released, 1))
+    if p.major_latest:
+        found.append(Upgrade("major", p.major_latest, p.major_released))
+    return found
+
+
 def running_images(images: list[ImageReport], cluster: str) -> dict[str, list[ImageReport]]:
     """The images that pods run on each node of a cluster."""
     by_node: dict[str, list[ImageReport]] = {}
@@ -239,6 +282,17 @@ class ClusterView:
 
     def eol_days(self, p: PlatformVersion | None) -> int | None:
         return days_left(p.end_of_life, self.today) if p else None
+
+    def support_level(self, p: PlatformVersion | None) -> str:
+        """ok while the cycle is supported, warning near its end of life (kubernetesVersions.warnDays), error after."""
+        days = self.eol_days(p)
+        if days is None:
+            return "unknown"
+        return "error" if days < 0 else "warning" if days <= self.warn_days else "ok"
+
+    @staticmethod
+    def upgrades(p: PlatformVersion | None) -> list[Upgrade]:
+        return upgrades(p)
 
     def node_platform(self, n: NodeInfo) -> ImagesOn:
         """The vulnerabilities of the kubelet and containerd versions of a node."""

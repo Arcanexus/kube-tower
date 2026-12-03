@@ -1360,14 +1360,28 @@ def test_clusters_page():
     ]
     page = " ".join(client.get("/clusters").text.split())
     assert 'Kubernetes <strong>v1.30.0</strong> <span class="eol-tag level-error"' in page
-    assert (
-        'end of life since 2025-06-28</span> · latest patch 1.30.14 <small class="released" title="Released 2025-07-15">' in page
-    )
-    assert "2025-07-15</small> · newest 1.34" in page and "2025-08-27</small>" in page
+    assert '<p class="k8s-support support-error">' in page
+    assert 'End of life since <span class="nowrap">2025-06-28</span>' in page
+    assert '<li class="k8s-upgrade upgrade-patch" title="Patch upgrade: bug and security fixes">' in page
+    assert '<code class="upgrade-version">1.30.14</code><small class="released" title="Released 2025-07-15">' in page
+    # a snapshot of an older kube-tower: the newest cycle as the minor upgrade
+    assert '<li class="k8s-upgrade upgrade-minor" title="Minor upgrade: 1 version behind">' in page
+    assert '<code class="upgrade-version">1.34</code>' in page and "2025-08-27</small>" in page
     assert "Kubernetes 1.30 is end of life since 2025-06-28: no more security fixes" in page
     assert 'title="1 high CVEs">1 H</span>' in page
     detail = " ".join(client.get("/clusters/node?cluster=c1&name=w-1").text.split())
     assert "kubernetes 1.30.0" in detail and "CVE-2025-1" in detail and "1.30.9" in detail
+    assert '<li class="k8s-upgrade upgrade-patch"' in detail and "cycle 1.30" in detail
+    saved = scanner.snapshot.platform
+    scanner.snapshot.platform = [PlatformVersion("kubernetes", "1.30.0", "1.30", "2099-06-28", "1.30.0", "1.30")]
+    page = " ".join(client.get("/clusters").text.split())
+    assert '<p class="k8s-support support-ok">' in page and "days left" in page
+    assert 'Supported until <span class="nowrap">2099-06-28</span>' in page
+    assert "Latest Kubernetes version" in page and "k8s-upgrades" not in page
+    scanner.snapshot.platform[0].minor_latest, scanner.snapshot.platform[0].minors_behind = "1.31.2", 1
+    page = " ".join(client.get("/clusters").text.split())
+    assert "latest patch of 1.30" in page and '<li class="k8s-upgrade upgrade-minor"' in page
+    scanner.snapshot.platform = saved
     assert "Images run on this node (1)" in detail and "library/nginx:1.25" in detail
     assert "Node · c1" in detail and "4 CPU · 15.5 GiB" in detail and "30 / 110" in detail and "general" in detail
     assert "not ready" in client.get("/clusters/node?cluster=c1&name=w-2").text

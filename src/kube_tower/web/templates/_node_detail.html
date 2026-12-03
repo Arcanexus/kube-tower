@@ -1,4 +1,5 @@
 {% from "_macros.html" import badge, copy, drawer, icon, released, severity_counts %}
+{% import "_k8s_upgrades.html" as k8s with context %}
 {% set level_icons = {"ok": "ok", "info": "info", "warning": "warning", "error": "error"} %}
 {% call drawer(n.name, "Node · " ~ n.cluster) %}
 <p>
@@ -30,9 +31,16 @@
 {% if platform %}
 <h4>Kubernetes and containerd</h4>
 {% for p in platform %}
+{% if p.component == "kubernetes" and p.cycle %}
+<p><strong>{{ p.component }} {{ p.version }}</strong> <small class="muted-text">· cycle {{ p.cycle }}</small>
+  {%- if p.message %}<br><small class="muted-text">{{ p.message }}</small>{% endif %}</p>
+{{ k8s.support(p, view.eol_days(p), view.support_level(p)) }}
+{{ k8s.upgrades(view.upgrades(p), p.cycle) }}
+{% else %}
 <p><strong>{{ p.component }} {{ p.version }}</strong>
   {%- if p.end_of_life %} <small class="muted-text">· cycle {{ p.cycle }}, end of life {{ p.end_of_life }}{% if p.latest and p.latest != p.version %} · latest patch {{ p.latest }} {{ released(p.latest_released) }}{% endif %}</small>{% endif %}
   {%- if p.message %}<br><small class="muted-text">{{ p.message }}</small>{% endif %}</p>
+{% endif %}
 {% if p.vulnerabilities %}
 <div class="overflow-auto">
 <table class="striped cve-table">

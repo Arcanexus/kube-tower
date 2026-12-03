@@ -857,6 +857,30 @@ td.cell-name { max-width: 21rem; }
 .node-tile-os { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .version-warning { background: var(--kt-warn-soft); color: var(--kt-warn); }
 .version-error { background: var(--kt-err-soft); color: var(--kt-err); }
+/* Kubernetes upgrades of a cluster and a node: support of the cycle, then one line per kind of upgrade,
+   blue patch, yellow minor, orange minor 2 versions behind or more, red major (clusterview.Upgrade.level) */
+.k8s-support { margin: .2rem 0; font-size: .8rem; font-weight: 600; white-space: nowrap; }
+.k8s-support .icon { margin-right: .3rem; vertical-align: -.15em; }
+.k8s-support small { font-weight: 400; color: var(--kt-muted); white-space: nowrap; }
+.k8s-support.support-ok { color: var(--kt-ok); } .k8s-support.support-warning { color: var(--kt-warn); }
+.k8s-support.support-error { color: var(--kt-err); }
+.k8s-upgrades { list-style: none; padding: 0; margin: .35rem 0 .2rem; display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: .25rem .5rem; align-items: center; }
+.k8s-upgrade { display: contents; }
+.k8s-upgrade > * { margin: 0; }
+.upgrade-kind {
+  min-width: 3.4rem; padding: .05rem .4rem; border-radius: .3rem; border-left: 3px solid var(--upgrade, var(--kt-unk));
+  background: var(--upgrade-soft, var(--kt-unk-soft)); color: var(--upgrade, var(--kt-unk)); font-size: .68rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; white-space: nowrap;
+}
+.upgrade-version { font-weight: 600; color: var(--upgrade, inherit); }
+.k8s-upgrade .upgrade-note { grid-column: span 2; color: var(--kt-ok); white-space: nowrap; }
+.cluster-fact > .upgrade-behind, .upgrade-behind { margin: 0 0 .2rem; color: var(--upgrade); font-weight: 600; line-height: 1.3; }
+.upgrade-patch { --upgrade: var(--kt-accent); --upgrade-soft: var(--kt-accent-soft); }
+.upgrade-minor { --upgrade: var(--kt-age-aging); --upgrade-soft: var(--kt-age-aging-soft); }
+.upgrade-minor-far { --upgrade: var(--kt-warn); --upgrade-soft: var(--kt-warn-soft); }
+.upgrade-major { --upgrade: var(--kt-err); --upgrade-soft: var(--kt-err-soft); }
+.upgrade-none { --upgrade: var(--kt-ok); --upgrade-soft: var(--kt-ok-soft); }
+.k8s-upgrade .upgrade-version { background: var(--kt-code-bg); }
+@media (max-width: 600px) { .cluster-overview { column-gap: 1rem; } .k8s-support { white-space: normal; } .k8s-upgrades { gap: .25rem .35rem; } .k8s-upgrade .released .icon { display: none; } .upgrade-kind { min-width: 0; } }
 .pod-bar { display: block; height: .25rem; margin-top: .1rem; border-radius: 1rem; background: var(--kt-code-bg); overflow: hidden; }
 .pod-bar > span { display: block; height: 100%; background: var(--kt-accent); }
 @media (max-width: 900px) { .cluster-overview { grid-template-columns: 6rem minmax(0, 1fr); } .cluster-overview .cluster-fact:nth-child(n+3) { grid-column: 1 / -1; } .donut { width: 6rem; height: 6rem; } }
