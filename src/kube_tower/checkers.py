@@ -71,6 +71,8 @@ class _ReleaseDates:
 
 
 RELEASE_DATES = _ReleaseDates()
+# Platform manifest digests of the multi-architecture indexes already read (by index digest).
+PLATFORM_DIGESTS = _ReleaseDates()
 
 
 async def _release_date(memo: _Memo, sem: asyncio.Semaphore, key: tuple, lookup) -> datetime | None:
@@ -125,6 +127,54 @@ class ImageChecker:
 
         return await self.memo.get(("digest", registry, repository, tag), fetch)
 
+    async def _platform_digests(self, registry: str, repository: str, digest: str) -> set[str]:
+        """The digests of the platform manifests of a multi-architecture index (empty for a single image),
+        kept between scans: what a digest points to never changes."""
+        known, children = PLATFORM_DIGESTS.get((digest,))
+        if known:
+            return children
+
+        async def fetch():
+            async with self.sem:
+                children = await self.oci.get_platform_digests(registry, repository, digest)
+            PLATFORM_DIGESTS.put((digest,), children)
+            return children
+
+        try:
+            return await self.memo.get(("platforms", registry, repository, digest), fetch)
+        except Exception as exc:  # noqa: BLE001 - then only the digest of the tag itself is compared
+            log.debug("cannot read the platform manifests of %s/%s@%s: %s", registry, repository, digest, explain(exc))
+            return set()
+
+    async def _stale_digests(self, report: ImageReport, published: str) -> set[str]:
+        """The running digests that are not the image published under the tag: older builds of a tag pushed
+        again. A runtime may report the digest of the platform manifest (linux/amd64...) instead of the one of
+        the multi-architecture index the tag points to: those count as the published image."""
+        stale = report.running_digests - {published}
+        if stale:
+            report.platform_digests = await self._platform_digests(report.image.registry, report.image.repository, published)
+            stale -= report.platform_digests
+        return stale
+
+    async def _check_pushed_again(self, report: ImageReport) -> None:
+        """A versioned tag that is the latest one, but pushed again since the pods pulled it (same tag, new
+        build: `26.11.22` rebuilt, `1.25` moved to a new patch): outdated, update `new digest`."""
+        ref = report.image
+        if not self.settings.check_pushed_again or not report.running_digests:
+            return
+        try:
+            published = report.tag_digest or await self._digest(ref.registry, ref.repository, ref.tag)
+            report.tag_digest = published
+            if not published or not await self._stale_digests(report, published):
+                return
+        except Exception as exc:  # noqa: BLE001 - the version check is already done
+            log.debug("cannot compare the digests of %s: %s", ref, explain(exc))
+            return
+        report.status, report.latest_digest = Status.OUTDATED, published
+        report.message = f"'{ref.tag}' was pushed again: a newer image is published under the same tag"
+        # The release date read for the tag is the one of the new build, not of the image that runs.
+        report.current_released = None
+
     async def check(self, report: ImageReport) -> None:
         await self._check(report)
         if report.status != Status.ERROR:  # errors are logged as warnings
@@ -149,13 +199,15 @@ class ImageChecker:
                 report.status = Status.OUTDATED if is_newer(report.latest_tag, ref.tag) else Status.UP_TO_DATE
                 await self._fetch_digests(report)
                 await self._fetch_release_date(report)
+                if report.status == Status.UP_TO_DATE:
+                    await self._check_pushed_again(report)
                 return
             # Floating tag (latest, stable, ...): compare digests like watchtower does.
             if not self.settings.check_floating_digests or not report.running_digests:
                 report.status, report.message = Status.UNKNOWN, f"floating tag '{ref.tag}'"
                 return
             report.latest_digest = await self._digest(ref.registry, ref.repository, ref.tag)
-            if report.latest_digest in report.running_digests:
+            if report.latest_digest and not await self._stale_digests(report, report.latest_digest):
                 report.status = Status.UP_TO_DATE
             else:
                 report.status, report.message = Status.OUTDATED, f"a newer image is published under '{ref.tag}'"

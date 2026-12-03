@@ -156,6 +156,8 @@ config:
     includeNodeImages: true
     includePrerelease: false
     checkFloatingDigests: true
+    # Version tags too: a new build pushed again under the latest tag (same tag, new digest) is an update
+    checkPushedAgain: true
     # Read the published digests of the current and latest tags (shown in the image details)
     fetchTagDigests: true
     fetchReleaseDates: true

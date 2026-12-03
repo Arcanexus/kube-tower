@@ -22,7 +22,7 @@ The urgent items, most urgent first:
 2. images with critical CVEs that have a fix;
 3. image checks in error;
 4. major updates of images and of Helm charts;
-5. floating tags (`latest`…) pushed again;
+5. tags pushed again with a newer image: floating tags (`latest`…) and version tags rebuilt under the same name (`new digest`);
 6. images on an end of life OS.
 
 A few of each kind are shown, so one kind does not hide the others. Click a line for its details

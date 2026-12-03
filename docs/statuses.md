@@ -7,8 +7,8 @@ The same statuses are used by the pages, the [API](api.md) and the [metrics](met
 
 | Status | Meaning |
 | --- | --- |
-| 🟢 `up-to-date` | Nothing newer is published (or, for floating tags, the running digest is the published one) |
-| 🟠 `outdated` | A newer version, or a newer image under the same floating tag, is available |
+| 🟢 `up-to-date` | Nothing newer is published, and the running digests are the image published for the tag |
+| 🟠 `outdated` | A newer version, or a newer image under the same tag (pushed again), is available |
 | ⚪ `unknown` | Cannot be compared: image pinned by digest only, floating tag without known digest, version constraint (`1.x`), local subchart (`file://`) |
 | 🔴 `error` | The registry or repository could not be queried: the message tells why (authentication, not found, timeout…) |
 | `not deployed` | Subcharts only: left out of the release by the Helm values (`condition` or `tags` false). Ignored in the status of the chart |
@@ -49,7 +49,7 @@ with `1000` and above.
 | --- | --- |
 | `major`, `minor`, `patch` | `semver` tags: the first, second or third number changed |
 | `newer` | `calver`, `date` and `build` tags, which have no major, minor or patch |
-| `new digest` | a floating tag pushed again (see below) |
+| `new digest` | the same tag pushed again with a newer image (see [tags pushed again](#tags-pushed-again)) |
 
 The Overview lists the major updates in its **To do** list, and the Images page filters on each type
 (`images?update=major`).
@@ -66,6 +66,30 @@ the digest published for the tag in the registry is compared with the digest the
 A different digest means a newer image was pushed under the same tag: the image is `outdated`, with the
 update `new digest`. A floating tag without a known running digest (no pod runs it, no node has it) is
 `unknown` until the image runs. Turn this off with `images.checkFloatingDigests: false`.
+
+### Tags pushed again
+
+Some projects push a new build under a version tag that already exists: a fix rebuilt as the same
+`26.11.22` (e.g. `jafea7/ctbrec-alpine`), a base image refreshed under `1.25`, a `-r1` that never comes.
+The tag does not change, so comparing tags finds nothing. When the tag in use is the latest one,
+kube-tower also compares the digests the pods run (`containerStatuses[].imageID`, and the images the
+nodes keep under that tag) with the digest the registry publishes for the tag (a `HEAD` of its manifest,
+`Docker-Content-Digest`). If one of them differs, the image is `outdated` with the update `new digest`,
+even when another cluster or node already runs the new build: the image details list each running digest,
+the one published for the tag and the reference to pull, pinned by its digest.
+
+![Image details of a tag pushed again: the running digest differs from the one published for the tag](images/image-pushed-again.png)
+
+Multi-architecture images: the tag points to an index (manifest list), but some runtimes report the digest
+of the platform manifest they pulled (`linux/amd64`, `linux/arm64`…). When a running digest is not the
+digest of the index, kube-tower reads the index once (what a digest points to never changes, it is kept
+between scans) and a digest of one of its platform manifests counts as the published image.
+
+A version tag with a newer version published is `outdated` by its version anyway: the digest of its own
+tag is shown in the details, but does not change the update type. Turn this check off with
+`images.checkPushedAgain: false`. Registries, credentials, CA and insecure settings are the ones of the
+version checks ([registries](registries.md)): the digests use the same requests, and Docker Hub does not
+count `HEAD` requests in its pull limit.
 
 Images using `latest` (or no tag at all, which means `latest`) are shown in red on the Images page: the
 running version changes on every pull, pin a version instead.

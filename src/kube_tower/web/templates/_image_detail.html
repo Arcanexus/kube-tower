@@ -106,27 +106,28 @@
     {% else %}<small>unknown (no node has pulled it)</small>{% endif %}</td></tr>
   {% if r.latest_tag and r.status == Status.OUTDATED %}
   {% if major[0] and minor[0] != r.image.tag %}<tr><th scope="row">Upgrade to (minor/patch)</th><td>{% call copy(r.image.name ~ ":" ~ minor[0]) %}<code>{{ r.image.name }}:{{ minor[0] }}</code>{% endcall %}</td></tr>{% endif %}
-  <tr><th scope="row">Upgrade to{{ " (major)" if major[0] }}</th><td>{% call copy(r.image.name ~ ":" ~ r.latest_tag) %}<code>{{ r.image.name }}:{{ r.latest_tag }}</code>{% endcall %}</td></tr>
+  {% set target = r.image.name ~ ":" ~ r.latest_tag ~ ("@" ~ r.latest_digest if r.latest_tag == r.image.tag and r.latest_digest else "") %}
+  <tr><th scope="row">Upgrade to{{ " (major)" if major[0] }}</th><td>{% call copy(target) %}<code>{{ target }}</code>{% endcall %}</td></tr>
   {% endif %}
 </table>
 <h5>Digests</h5>
-{% set published = r.latest_digest if not r.latest_tag else r.tag_digest %}
+{% set published = r.published_digest %}
 <table>
   {% if r.image.digest %}<tr><th scope="row">Pinned in the manifest</th><td>{{ digest(r.image.digest) }}</td></tr>{% endif %}
   {% for d in r.running_digests | sort %}
   <tr><th scope="row">Running{% if r.running_digests | length > 1 %} #{{ loop.index }}{% endif %}</th>
     <td>{{ digest(d) }}{% if r.sizes[d] %} <small class="muted-text">· {{ r.sizes[d] | filesizeformat }}</small>{% endif %}
-      {% if published %}<br>{% if d == published %}<span class="badge badge-up-to-date">{{ icon("ok") }}same as published for '{{ r.image.tag }}'</span>
+      {% if published %}<br>{% if r.is_published(d) %}<span class="badge badge-up-to-date">{{ icon("ok") }}same as published for '{{ r.image.tag }}'{{ " (platform manifest)" if d != published }}</span>
       {% else %}<span class="badge badge-outdated">{{ icon("outdated") }}differs from published for '{{ r.image.tag }}'</span>{% endif %}{% endif %}
     </td></tr>
   {% else %}
   <tr><th scope="row">Running</th><td><small>unknown (no running pod reports a digest)</small></td></tr>
   {% endfor %}
   {% if published %}<tr><th scope="row">Published for '{{ r.image.tag }}'</th><td>{{ digest(published) }}</td></tr>{% endif %}
-  {% if r.latest_tag and r.latest_digest %}<tr><th scope="row">Published for '{{ r.latest_tag }}'</th><td>{{ digest(r.latest_digest) }}</td></tr>{% endif %}
+  {% if r.latest_tag and r.latest_digest and r.latest_tag != r.image.tag %}<tr><th scope="row">Published for '{{ r.latest_tag }}'</th><td>{{ digest(r.latest_digest) }}</td></tr>{% endif %}
 </table>
-{% if r.running_digests and published and published not in r.running_digests %}
-<p><small>{{ icon("warning") }}The tag now points to another image than the one running: the tag was pushed again since the pods started.</small></p>
+{% if r.pushed_again %}
+<p><small>{{ icon("warning") }}The tag now points to another image than the one running: the tag was pushed again since the pods pulled it. Restart them to pull the new image (with <code>imagePullPolicy: IfNotPresent</code>, the nodes keep the old one: use the digest, or <code>Always</code>).</small></p>
 {% endif %}
 </details>
 

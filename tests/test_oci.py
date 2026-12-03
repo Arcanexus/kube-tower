@@ -68,6 +68,19 @@ async def test_docker_hub_uses_api_host_and_digest():
 
 
 @respx.mock
+async def test_platform_digests():
+    base = "https://registry.example.com/v2/app/manifests"
+    respx.get(f"{base}/sha256:index").respond(
+        200, json={"manifests": [{"digest": "sha256:amd64", "platform": {"os": "linux"}}, {"digest": "sha256:arm64"}, {}]}
+    )
+    respx.get(f"{base}/sha256:single").respond(200, json={"config": {"digest": "sha256:c"}, "layers": []})
+    async with httpx.AsyncClient() as http:
+        oci = OCIClient(http)
+        assert await oci.get_platform_digests("registry.example.com", "app", "sha256:index") == {"sha256:amd64", "sha256:arm64"}
+        assert await oci.get_platform_digests("registry.example.com", "app", "sha256:single") == set()
+
+
+@respx.mock
 async def test_registry_errors_and_basic_auth():
     respx.get("https://private.example.com/v2/app/tags/list?n=1000").mock(
         side_effect=[

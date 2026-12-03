@@ -76,6 +76,8 @@ class ImagesSettings:
     include_prerelease: bool = False
     # Check the digest of floating tags (latest, stable...) against the registry.
     check_floating_digests: bool = True
+    # Versioned tags too (`26.11.22`, `1.25`): a newer image pushed again under the latest tag is an update.
+    check_pushed_again: bool = True
     # Read the published digests of the current and latest tags, shown in the image details.
     fetch_tag_digests: bool = True
     # Read when the latest tag was built (Docker Hub API, OCI annotation or image config), shown next to it.

@@ -36,6 +36,7 @@ images:
   includeNodeImages: true      # images cached on nodes (node.status.images); the nodes give the image sizes either way
   includePrerelease: false
   checkFloatingDigests: true   # compare digests for latest/stable tags
+  checkPushedAgain: true       # version tags too: a new build pushed under the latest tag is a `new digest` update
   fetchTagDigests: true        # published digests of the current/latest tags (image details)
   fetchReleaseDates: true      # when the current and latest tags were built (Docker Hub API, OCI annotation or image config)
   releaseAgeDays: [180, 365, 730]  # release dates of images and charts turn yellow, orange, then red past these ages (days)

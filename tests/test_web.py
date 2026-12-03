@@ -1766,3 +1766,32 @@ def test_charts_outside_argocd():
     assert '<th scope="row">Repository</th><td>unknown' in detail
     detail = client.get("/charts/detail?cluster=c1&namespace=apps&app=podinfo&chart=podinfo").text
     assert "<h4>Flux HelmRelease</h4>" in detail and "Target namespace" in detail
+
+
+def test_versioned_tag_pushed_again():
+    from kube_tower.web.metrics import image_update
+    from kube_tower.web.summary import todo
+    from kube_tower.web.updates import available
+
+    client, scanner = _client()
+    app = scanner.snapshot.images[1]
+    app.status, app.latest_tag, app.minor_tag = Status.OUTDATED, "2.0", "2.0"
+    app.tag_digest = app.latest_digest = "sha256:new"
+    app.running_digests = {"sha256:old", "sha256:arm64"}
+    app.platform_digests = {"sha256:arm64", "sha256:amd64"}
+    assert image_update(app) == "digest" and available(app) == set() and app.pushed_again == ["sha256:old"]
+    detail = client.get("/images/detail", params={"ref": "ghcr.io/org/app:2.0"}).text
+    assert "new digest" in detail and "the tag was pushed again since the pods pulled it" in detail
+    assert "differs from published for '2.0'" in detail and "same as published for '2.0' (platform manifest)" in detail
+    assert detail.count("Published for '2.0'") == 1  # the latest tag is the current one: not twice
+    assert "<code>ghcr.io/org/app:2.0@sha256:new</code>" in detail  # the new build, pinned by its digest
+    page = client.get("/images?running=0&update=digest").text
+    assert "org/app" in page
+    items, _ = todo(scanner.snapshot)
+    pushed = [t for t in items if t.tag == "new digest"]
+    assert pushed and pushed[0].title == "ghcr.io/org/app:2.0" and "Tag pushed again" in pushed[0].detail
+    # Every running digest is the published image (or one of its platform manifests): no warning
+    app.running_digests = {"sha256:new", "sha256:amd64"}
+    assert not app.pushed_again
+    detail = client.get("/images/detail", params={"ref": "ghcr.io/org/app:2.0"}).text
+    assert "pushed again since the pods pulled it" not in detail
