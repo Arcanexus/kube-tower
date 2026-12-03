@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.6] - 2026-12-03
+
 ### Added
 
 - Tags pushed again: a version tag that is the latest one, but was pushed again with a new build since the
