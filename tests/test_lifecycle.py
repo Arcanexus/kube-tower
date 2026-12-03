@@ -3,7 +3,7 @@ from datetime import date
 import httpx
 import respx
 
-from kube_tower.clusterview import cluster_view
+from kube_tower.clusterview import Upgrade, cluster_view, upgrades
 from kube_tower.config import KubernetesVersionsSettings
 from kube_tower.lifecycle import (
     days_left,
@@ -14,6 +14,7 @@ from kube_tower.lifecycle import (
     platform_versions,
     release_dates,
 )
+from kube_tower.lifecycle import upgrades as newer_cycles
 from kube_tower.models import ClusterStatus, NodeInfo, PlatformVersion, Severity, Vulnerability
 
 CYCLES = [
@@ -90,6 +91,7 @@ async def test_lookup():
     by = {p.component: p for p in found}
     assert by["kubernetes"].cycle == "1.30" and by["kubernetes"].end_of_life == "2025-06-28"
     assert (by["kubernetes"].latest_released, by["kubernetes"].newest_released) == ("2024-12-10", "2024-08-13")
+    assert (by["kubernetes"].minor_latest, by["kubernetes"].minors_behind, by["kubernetes"].major_latest) == ("1.31.4", 1, "")
     assert [v.id for v in by["kubernetes"].vulnerabilities] == ["CVE-2024-9042"] and by["containerd"].vulnerabilities == []
     assert by["containerd"].cycle == "" and by["kubernetes"].message is None
     # sources out of reach: a message, no failure
@@ -137,3 +139,39 @@ def test_end_of_life_in_the_clusters_page():
     assert any(f.text == "Kubernetes 1.30 is end of life since 2025-06-28: no more security fixes" for f in late.findings)
     unknown = PlatformVersion("kubernetes", "1.30.4", message="offline")
     assert cluster_view(status, nodes[:1], [], [unknown]).platform_cves.unscanned == 1
+
+
+def test_newer_cycles():
+    assert newer_cycles(CYCLES, "1.29.3") == ("1.31.4", "2024-12-10", 2, "", "")
+    assert newer_cycles(CYCLES, "1.31.4") == ("", "", 0, "", "")
+    assert newer_cycles(CYCLES, "unknown") == ("", "", 0, "", "")
+    major = [*CYCLES, {"cycle": "2.0", "latest": "2.0.1", "releaseDate": "2027-01-10"}]
+    assert newer_cycles(major, "1.30.4") == ("1.31.4", "2024-12-10", 1, "2.0.1", "2027-01-10")
+
+
+def test_upgrades():
+    assert upgrades(None) == [] and upgrades(PlatformVersion("kubernetes", "1.30.4")) == []
+    p = PlatformVersion("kubernetes", "1.29.3", "1.29", "2025-02-28", "1.29.12", "1.31", latest_released="2024-12-10")
+    p.minor_latest, p.minor_released, p.minors_behind = "1.31.4", "2024-12-10", 2
+    p.major_latest = "2.0.1"
+    found = upgrades(p)
+    assert [(u.kind, u.version, u.level) for u in found] == [
+        ("patch", "1.29.12", "patch"),
+        ("minor", "1.31.4", "minor-far"),
+        ("major", "2.0.1", "major"),
+    ]
+    assert [u.note for u in found] == ["bug and security fixes", "2 versions behind", "new major version"]
+    latest = PlatformVersion("kubernetes", "1.31.4", "1.31", "2025-10-28", "1.31.4", "1.31")
+    assert upgrades(latest) == [Upgrade("patch", "")] and upgrades(latest)[0].level == "none"
+    assert upgrades(latest)[0].note == "latest patch" and Upgrade("minor", "").note == "up to date"
+    assert Upgrade("minor", "1.32.1", behind=1).level == "minor"
+
+
+def test_support_level():
+    status = ClusterStatus("prod", "", "secret", True, "v1.30.4")
+    p = PlatformVersion("kubernetes", "1.30.4", "1.30", "2025-06-28")
+    view = cluster_view(status, [], [], [p], warn_days=90, today=date(2025, 1, 1))
+    assert view.support_level(p) == "ok" and view.support_level(None) == "unknown"
+    assert cluster_view(status, [], [], [p], today=date(2025, 6, 1)).support_level(p) == "warning"
+    assert cluster_view(status, [], [], [p], today=date(2025, 7, 1)).support_level(p) == "error"
+    assert view.upgrades(p) == [Upgrade("patch", "")]

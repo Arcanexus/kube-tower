@@ -436,6 +436,11 @@ class PlatformVersion:
     message: str | None = None  # why the lookup failed
     latest_released: str = ""  # YYYY-MM-DD: release of the latest patch
     newest_released: str = ""  # YYYY-MM-DD: first release of the newest cycle
+    minor_latest: str = ""  # latest patch of the newest cycle of the same major version: 1.37.3
+    minor_released: str = ""  # YYYY-MM-DD: release of minor_latest
+    minors_behind: int = 0  # cycles of the same major version released after this one
+    major_latest: str = ""  # latest patch of the newest cycle of a higher major version, "" when none
+    major_released: str = ""  # YYYY-MM-DD: release of major_latest
 
     def counts(self) -> dict[Severity, int]:
         out = dict.fromkeys(Severity, 0)

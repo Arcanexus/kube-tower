@@ -15,6 +15,15 @@ All notable changes to this project are documented here. The format follows
   `images.checkPushedAgain: false` turns it off. The Overview *To do* list shows these images, the image
   details mark each running digest and give the reference to pull, pinned by its digest.
 
+### Changed
+
+- Clusters page: the Kubernetes upgrades stand out. Under the version of the API server, its support (green
+  *Supported until* with the days left, orange near the end of life, red after), then one line per upgrade
+  with its release date, colored by kind: **Patch** in blue, **Minor** in yellow (orange from 2 releases
+  behind, with the number of minor versions behind), **Major** in red. *Latest Kubernetes version* when
+  there is nothing to take. The node detail panel shows the same for its kubelet. The latest patch of the
+  newest release (`1.37.3`) is now read from endoflife.date, not only the release (`1.37`).
+
 ### Fixed
 
 - Multi-architecture images: a running digest that is a platform manifest of the index published for the tag

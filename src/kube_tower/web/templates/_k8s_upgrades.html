@@ -1,0 +1,28 @@
+{% from "_macros.html" import icon, released %}
+{% set upgrade_kinds = {"patch": "Patch", "minor": "Minor", "major": "Major"} %}
+{% macro support(p, days, level) -%}
+{# Support of the release cycle of a Kubernetes version: green while supported, orange near its end of life, red after. #}
+{% if p and p.end_of_life and days is not none %}<p class="k8s-support support-{{ level }}">{{ icon("shield" if level == "ok" else "warning" if level == "warning" else "error") }}
+  {%- if days < 0 %}End of life since <span class="nowrap">{{ p.end_of_life }}</span>{% else %}Supported until <span class="nowrap">{{ p.end_of_life }}</span>{% endif %}
+  <small>· {% if days < 0 %}{{ -days }} days ago{% else %}{{ days }} days left{% endif %}</small></p>{% endif %}
+{%- endmacro %}
+{% macro upgrades(rows, cycle="") -%}
+{# The patch, minor and major upgrades of a Kubernetes version (clusterview.upgrades), one line each, colored
+   by kind: blue patch, yellow minor, orange minor 2 versions behind or more, red major. #}
+{% if rows %}
+{% if rows | rejectattr("level", "equalto", "none") | list %}
+<ul class="k8s-upgrades" aria-label="Kubernetes upgrades">
+  {% for u in rows %}
+  <li class="k8s-upgrade upgrade-{{ u.level }}" title="{{ upgrade_kinds[u.kind] }} upgrade: {{ u.note }}">
+    <span class="upgrade-kind">{{ upgrade_kinds[u.kind] }}</span>
+    {% if u.version %}<code class="upgrade-version">{{ u.version }}</code>{% if u.released %}{{ released(u.released) }}{% else %}<span></span>{% endif %}
+    {% else %}<small class="upgrade-note level-ok">{{ icon("ok") }}{{ u.note }}{% if cycle %} of {{ cycle }}{% endif %}</small>{% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% for u in rows if u.kind == "minor" and u.version %}<p class="upgrade-behind upgrade-{{ u.level }}"><small>{{ u.behind }} minor version{{ "s" if u.behind > 1 }} behind the newest release</small></p>{% endfor %}
+{% else %}
+<p class="k8s-uptodate level-ok"><small>{{ icon("ok") }}Latest Kubernetes version</small></p>
+{% endif %}
+{% endif %}
+{%- endmacro %}
