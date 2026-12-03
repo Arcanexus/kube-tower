@@ -57,7 +57,7 @@ the CPU and memory each container reserves next to what it really uses.
 | [Clusters page](ui-clusters.md) | nodes by role and node group, their versions, what differs |
 | [Resources page](ui-resources.md) | requests and limits next to the recommendations of krr, detail panel |
 | [Administration page](ui-administration.md) | scans, clusters, pods, settings, API, logs |
-| [Statuses and versions](statuses.md) | statuses, how tags are compared, versioning schemes, floating tags, charts |
+| [Statuses and versions](statuses.md) | statuses, how tags are compared, versioning schemes, floating tags, tags pushed again, charts |
 
 ## Reference
 

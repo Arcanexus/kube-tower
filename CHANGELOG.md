@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Tags pushed again: a version tag that is the latest one, but was pushed again with a new build since the
+  pods pulled it (`jafea7/ctbrec-alpine:26.11.22` rebuilt under the same tag), is now `outdated` with the
+  update `new digest`, like floating tags. The digests the pods and nodes run are compared with the digest the
+  registry publishes for the tag, with the same registries, credentials and CA. On by default,
+  `images.checkPushedAgain: false` turns it off. The Overview *To do* list shows these images, the image
+  details mark each running digest and give the reference to pull, pinned by its digest.
+
+### Fixed
+
+- Multi-architecture images: a running digest that is a platform manifest of the index published for the tag
+  (some runtimes report it instead of the index digest) counts as the published image, for floating tags too.
+  A floating tag is now `outdated` when any running digest is an older build, not only when none is the new one.
+
 ## [1.3.5] - 2026-11-26
 
 ### Changed

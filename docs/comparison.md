@@ -25,8 +25,8 @@ The other tools change fast: check their own documentation before choosing.
 ## watchtower
 
 [watchtower](https://containrrr.dev/watchtower/) watches the containers of a Docker host and restarts
-them when a newer image is pushed under their tag. kube-tower checks floating tags the same way (by
-digest), but for Kubernetes workloads, and only tells: the update stays a change in git, reviewed and
+them when a newer image is pushed under their tag. kube-tower checks tags the same way (by
+digest: floating tags, and version tags pushed again with a new build), but for Kubernetes workloads, and only tells: the update stays a change in git, reviewed and
 deployed by your GitOps workflow.
 
 ## Renovate

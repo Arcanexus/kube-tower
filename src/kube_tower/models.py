@@ -133,10 +133,30 @@ class ImageReport:
     # none; latest_tag is the highest of all, a new major version when it differs from this one.
     minor_tag: str | None = None
     minor_released: datetime | None = None  # when minor_tag was built or pushed
+    # Platform manifests (linux/amd64...) of the multi-architecture image published under the tag, when read:
+    # a runtime may report one of them as the running digest instead of the digest of the index.
+    platform_digests: set[str] = field(default_factory=set)
 
     @property
     def clusters(self) -> list[str]:
         return sorted({u.cluster for u in self.usages})
+
+    @property
+    def published_digest(self) -> str | None:
+        """The digest published in the registry for the current tag (the tag itself is the latest one for a
+        floating tag), when read."""
+        return self.tag_digest if self.latest_tag else self.latest_digest
+
+    def is_published(self, digest: str) -> bool:
+        """Whether a running digest is the image published under the tag (or one of its platform manifests)."""
+        return digest == self.published_digest or digest in self.platform_digests
+
+    @property
+    def pushed_again(self) -> list[str]:
+        """The running digests that are older builds of the tag: it was pushed again since they were pulled."""
+        if not self.published_digest:
+            return []
+        return sorted(d for d in self.running_digests if not self.is_published(d))
 
     @property
     def running(self) -> bool:

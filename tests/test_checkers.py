@@ -12,8 +12,15 @@ from kube_tower.registry.oci import RegistryError
 
 
 class FakeOCI:
-    def __init__(self, tags=None, digests=None):
+    def __init__(self, tags=None, digests=None, platforms=None):
         self.tags, self.digests, self.calls = tags or {}, digests or {}, 0
+        self.platforms, self.platform_calls = platforms or {}, 0
+
+    async def get_platform_digests(self, registry, repository, digest):
+        self.platform_calls += 1
+        if digest not in self.platforms:
+            raise RegistryError("manifest unknown")
+        return self.platforms[digest]
 
     async def list_tags(self, registry, repository):
         self.calls += 1
@@ -470,3 +477,86 @@ async def test_git_chart_defaults_decide_the_subcharts():
     await ChartChecker(Helm(), HelmSettings()).check(report)
     assert report.dependencies[0].not_deployed == "common.enabled is false"
     assert report.worst_status == Status.UP_TO_DATE  # common 2.0.0 is outdated, but not deployed
+
+
+async def test_versioned_tag_pushed_again():
+    from kube_tower.checkers import PLATFORM_DIGESTS
+
+    PLATFORM_DIGESTS._dates.clear()
+    oci = FakeOCI(
+        tags={"jafea7/ctbrec-alpine": ["26.10.25", "26.11.22"]},
+        digests={"jafea7/ctbrec-alpine": "sha256:index"},
+        platforms={"sha256:index": {"sha256:amd64", "sha256:arm64"}},
+    )
+    checker = ImageChecker(oci, ImagesSettings(fetch_release_dates=False))
+    old, current, platform = (
+        _img("jafea7/ctbrec-alpine", "26.11.22", ["sha256:old"]),
+        _img("jafea7/ctbrec-alpine", "26.11.22", ["sha256:index"]),
+        _img("jafea7/ctbrec-alpine", "26.11.22", ["sha256:arm64"]),
+    )
+    # Mixed: one cluster runs the new build, another one still the old build
+    mixed = _img("jafea7/ctbrec-alpine", "26.11.22", ["sha256:index", "sha256:old"])
+    await checker.check_all([old, current, platform, mixed])
+    assert (old.status, old.latest_tag, old.latest_digest, old.tag_digest) == (
+        Status.OUTDATED,
+        "26.11.22",
+        "sha256:index",
+        "sha256:index",
+    )
+    assert "'26.11.22' was pushed again" in old.message and old.pushed_again == ["sha256:old"]
+    assert current.status == Status.UP_TO_DATE and current.latest_digest is None
+    # The runtime reports the digest of the linux/arm64 manifest of the index: the same image
+    assert platform.status == Status.UP_TO_DATE and platform.is_published("sha256:arm64") and not platform.pushed_again
+    assert mixed.status == Status.OUTDATED and mixed.pushed_again == ["sha256:old"]
+    assert oci.platform_calls == 1  # read once, then kept between scans
+    again = _img("jafea7/ctbrec-alpine", "26.11.22", ["sha256:amd64"])
+    await ImageChecker(oci, ImagesSettings(fetch_release_dates=False)).check(again)
+    assert again.status == Status.UP_TO_DATE and oci.platform_calls == 1
+
+    # A newer version: the version update wins, the pushed again check is not needed
+    behind = _img("jafea7/ctbrec-alpine", "26.10.25", ["sha256:old"])
+    await checker.check(behind)
+    assert behind.status == Status.OUTDATED and behind.latest_tag == "26.11.22"
+    # Turned off, or no running digest known: up to date as before
+    off = _img("jafea7/ctbrec-alpine", "26.11.22", ["sha256:old"])
+    await ImageChecker(oci, ImagesSettings(check_pushed_again=False, fetch_release_dates=False)).check(off)
+    assert off.status == Status.UP_TO_DATE
+    unknown = _img("jafea7/ctbrec-alpine", "26.11.22")
+    await checker.check(unknown)
+    assert unknown.status == Status.UP_TO_DATE
+
+
+async def test_pushed_again_keeps_the_status_when_the_registry_fails(caplog):
+    from datetime import UTC, datetime
+
+    from kube_tower.checkers import PLATFORM_DIGESTS
+
+    PLATFORM_DIGESTS._dates.clear()
+
+    class DatedOCI(FakeOCI):
+        async def get_created(self, registry, repository, tag):
+            return datetime(2026, 11, 30, tzinfo=UTC)
+
+    caplog.set_level(logging.DEBUG)
+    # No digest for the tag: up to date, logged at debug level
+    oci = DatedOCI(tags={"x/app": ["1.0.0"], "x/multi": ["2.0.0"]}, digests={"x/multi": "sha256:new"})
+    broken = _img("x/app", "1.0.0", ["sha256:old"])
+    await ImageChecker(oci, ImagesSettings(fetch_tag_digests=False)).check(broken)
+    assert broken.status == Status.UP_TO_DATE and "cannot compare the digests of docker.io/x/app:1.0.0" in caplog.text
+    # The index cannot be read: only its own digest is compared, the release date of the new build is dropped
+    pushed = _img("x/multi", "2.0.0", ["sha256:old"])
+    await ImageChecker(oci, ImagesSettings()).check(pushed)
+    assert pushed.status == Status.OUTDATED and pushed.current_released is None and pushed.latest_released is not None
+    assert "cannot read the platform manifests of docker.io/x/multi@sha256:new" in caplog.text
+
+
+async def test_floating_tag_platform_digest_and_mixed_digests():
+    from kube_tower.checkers import PLATFORM_DIGESTS
+
+    PLATFORM_DIGESTS._dates.clear()
+    oci = FakeOCI(digests={"library/redis": "sha256:index"}, platforms={"sha256:index": {"sha256:amd64"}})
+    platform = _img("library/redis", "latest", ["sha256:amd64"])
+    mixed = _img("library/redis", "latest", ["sha256:index", "sha256:old"])
+    await ImageChecker(oci, ImagesSettings()).check_all([platform, mixed])
+    assert platform.status == Status.UP_TO_DATE and platform.platform_digests == {"sha256:amd64"}
+    assert mixed.status == Status.OUTDATED and mixed.pushed_again == ["sha256:old"]

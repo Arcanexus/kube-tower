@@ -168,7 +168,7 @@ class Todo:
 
 def todo(snap: Snapshot, running: bool = False, cluster: str = "", limit: int = 10, per_kind: int = 3) -> tuple[list[Todo], int]:
     """The things to act on, most urgent first: unreachable clusters, fixable critical CVEs, failed checks,
-    major updates of images and charts, floating tags pushed again, end of life OS. Returns the first `limit`
+    major updates of images and charts, tags pushed again (new digest), end of life OS. Returns the first `limit`
     (at most `per_kind` of each kind) and the number of items found in all."""
     from urllib.parse import quote, urlencode
 
@@ -208,6 +208,8 @@ def todo(snap: Snapshot, running: bool = False, cluster: str = "", limit: int = 
             major.append(image_item(r, "major", "warn", "Major update available", f"{r.image.tag} → {r.latest_tag}"))
         if r.image.is_latest and r.status == Status.OUTDATED:
             latest.append(image_item(r, "latest", "warn", "Floating tag, a newer image was pushed: pin a version"))
+        elif image_update(r) == "digest":
+            latest.append(image_item(r, "new digest", "warn", "Tag pushed again: a newer build is published under it"))
         if v and not v.message and v.os_eosl:
             eol.append(image_item(r, "end of life", "warn", f"{v.os} gets no more security fixes: use a newer base image"))
     for c in charts:

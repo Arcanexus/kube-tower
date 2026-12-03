@@ -371,6 +371,12 @@ class OCIClient:
             raise RegistryError(http_error_message(f"cannot read the digest of {registry}/{repository}:{reference}", resp))
         return resp.headers.get("docker-content-digest")
 
+    async def get_platform_digests(self, registry: str, repository: str, digest: str) -> set[str]:
+        """The digests of the platform manifests (linux/amd64, linux/arm64...) of a multi-architecture index,
+        empty for a single image manifest."""
+        manifest = await self.get_manifest(registry, repository, digest, MANIFEST_ACCEPT)
+        return {m["digest"] for m in manifest.get("manifests") or [] if m.get("digest")}
+
     async def get_manifest(self, registry: str, repository: str, reference: str, accept: str) -> dict:
         url = self._url(registry, f"/v2/{repository}/manifests/{reference}")
         resp = await self._request("GET", registry, repository, url, headers={"Accept": accept})
