@@ -8,7 +8,7 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from kube_tower.models import ChartReport, ImageReport, Status
-from kube_tower.versions import update_kind
+from kube_tower.versions import is_newer, update_kind
 
 
 def image_versions(r: ImageReport) -> tuple[tuple[str, str], tuple[str, str]]:
@@ -67,9 +67,13 @@ def image_updates(r: ImageReport) -> tuple[tuple[str, str, datetime | None], tup
 def chart_updates(c: ChartReport) -> tuple[tuple[str, datetime | None], tuple[str, datetime | None]]:
     """((version, release date) of the latest minor or patch release, same of the latest major release) of a
     chart, as image_updates. Empty ("") when the repository could not tell (or a chart deployed from git).
+    The current version when the latest one is not newer: the same version with other build metadata
+    (`28.4.0+4` deployed, `28.4.0` published: SemVer ignores what follows `+`) or an older one.
     """
     if not c.latest_version:
         return ("", None), ("", None)
+    if c.latest_version != c.version and not is_newer(c.latest_version, c.version):
+        return (c.version, c.current_released), ("", None)
     if update_kind(c.version, c.latest_version) == "major":
         major = (c.latest_version, c.latest_released)
         if c.minor_version and c.minor_version != c.version and c.minor_version != c.latest_version:

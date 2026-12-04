@@ -1,7 +1,7 @@
 {% from "_macros.html" import badge, chart_version_cell, copy, drawer, released, icon, links, rescan, subchart_badge %}
 {% set query = "cluster=" ~ (c.cluster | urlencode) ~ "&namespace=" ~ (c.app_namespace | urlencode) ~ "&app=" ~ (c.application | urlencode) ~ "&chart=" ~ (c.chart | urlencode) %}
 {% macro chart_versions(version, latest, released_at=None) -%}
-<span class="tree-versions">{{ copy(version) if version else "n/a" }}{% if latest and latest != version %} <span class="arrow" aria-hidden="true">→</span> {{ copy(latest) }} {{ released(released_at) }}{% endif %}</span>
+<span class="tree-versions">{{ copy(version) if version else "n/a" }}{% if is_newer(latest, version) %} <span class="arrow" aria-hidden="true">→</span> {{ copy(latest) }} {{ released(released_at) }}{% endif %}</span>
 {%- endmacro %}
 
 {% macro subchart_item(d) -%}

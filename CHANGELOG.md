@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Helm charts: a version with build metadata (`gitea` `28.4.0+4` deployed, `28.4.0` published) was shown with
+  an update arrow `28.4.0+4 → 28.4.0` and `28.4.0` as its latest minor/patch release, although its status was
+  `up-to-date`. As in SemVer, what follows `+` is ignored: the arrow only shows a newer version, and the
+  *Latest minor/patch* column keeps the deployed version.
+
 ## [1.3.6] - 2026-12-03
 
 ### Added

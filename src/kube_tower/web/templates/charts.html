@@ -20,7 +20,7 @@
 {% block rows %}
   {% set unknown %}<small class="muted-text">unknown</small>{% endset %}
   {% macro versions(version, latest) -%}
-  <span class="tree-versions">{{ version or "n/a" }}{% if latest and latest != version %} <span class="arrow" aria-hidden="true">→</span> <strong>{{ latest }}</strong>{% endif %}</span>
+  <span class="tree-versions">{{ version or "n/a" }}{% if is_newer(latest, version) %} <span class="arrow" aria-hidden="true">→</span> <strong>{{ latest }}</strong>{% endif %}</span>
   {%- endmacro %}
   {% for c in rows %}
     {% set subs = dependency_tree(c.dependencies) %}
