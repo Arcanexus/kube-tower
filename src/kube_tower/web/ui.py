@@ -38,7 +38,7 @@ from kube_tower.models import (
 from kube_tower.processes import ProcessInfo, RoleStatus, roles_status
 from kube_tower.resources import krr_process
 from kube_tower.scanner import chart_key, image_key
-from kube_tower.versions import versioning
+from kube_tower.versions import is_newer, versioning
 from kube_tower.web.login import can, can_act, current_permissions, current_user, snapshot_of, visible_checks
 from kube_tower.web.metrics import image_update
 from kube_tower.web.resourceview import FIT_ICONS, FIT_RANK, FIT_WORDS, by_cluster, change_text, manifest, shown, text_of
@@ -566,7 +566,7 @@ templates.env.globals.update(status_rank=STATUS_RANK, vulnerability_score=vulner
 templates.env.globals.update(image_update=image_update, fixable_critical=fixable_critical)
 templates.env.globals.update(registry_links=registry_links, chart_links=chart_links, dependency_tree=dependency_tree)
 templates.env.globals.update(release_age=release_age, release_age_text=RELEASE_AGE_TEXT, image_updates=image_updates)
-templates.env.globals.update(chart_updates=chart_updates, available=available, available_kinds=AVAILABLE)
+templates.env.globals.update(is_newer=is_newer, chart_updates=chart_updates, available=available, available_kinds=AVAILABLE)
 templates.env.globals["release_age_days"] = (180, 365, 730)  # images.releaseAgeDays, set by mount()
 templates.env.globals.update(versioning=versioning, image_versions=image_versions, image_size=image_size, usage_tree=usage_tree)
 templates.env.filters.update(plural=plural, duration=duration, short_digest=short_digest, age=age)

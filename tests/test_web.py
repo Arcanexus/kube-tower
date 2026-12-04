@@ -640,6 +640,15 @@ def test_chart_minor_and_major_columns():
     # The minor / patch and major columns sort by release date
     page = client.get("/charts?sort=2").text
     assert 'aria-sort="ascending"' in page
+    # Same version with build metadata (gitea 28.4.0+4, 28.4.0 published): up to date, no arrow
+    redis.status, redis.version, redis.latest_version, redis.minor_version = Status.UP_TO_DATE, "28.4.0+4", "28.4.0", "28.4.0"
+    redis.dependencies = []
+    assert chart_updates(redis) == (("28.4.0+4", redis.current_released), ("", None)) and available(redis) == set()
+    assert '<span class="arrow"' not in client.get("/charts").text
+    detail = client.get("/charts/detail", params={"cluster": "c1", "namespace": "argocd", "app": "redis", "chart": "redis"}).text
+    assert '<span class="arrow"' not in detail
+    redis.status, redis.latest_version = Status.OUTDATED, "28.4.1"
+    assert '<span class="arrow" aria-hidden="true">→</span> <strong>28.4.1</strong>' in client.get("/charts").text
     # Deployed from git: no latest version
     redis.latest_version = None
     assert chart_updates(redis) == (("", None), ("", None)) and available(redis) == set()

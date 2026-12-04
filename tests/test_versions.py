@@ -74,6 +74,14 @@ def test_is_newer():
     assert is_newer("1.0.0", "1.0.0-rc1")
     assert not is_newer("1.2.3", "1.2.3")
     assert not is_newer(None, "1.2.3")
+    assert not is_newer("1.2.3", None) and not is_newer("1.2.3", "")
+
+
+def test_build_metadata_is_not_an_update():
+    # gitea 28.4.0+4 deployed, 28.4.0 published: the same version for SemVer (issue: shown as an update)
+    assert not is_newer("28.4.0", "28.4.0+4") and not is_newer("28.4.0+4", "28.4.0")
+    assert update_kind("28.4.0+4", "28.4.0") == "" and update_kind("28.4.0", "28.4.0+4") == ""
+    assert update_kind("28.4.0+4", "28.4.1") == "patch" and is_newer("28.5.0", "28.4.0+4")
 
 
 @pytest.mark.parametrize(

@@ -151,8 +151,11 @@ def latest_semver_same_major(current: str, candidates: list[str], include_prerel
     return latest_semver(same, include_prerelease)
 
 
-def is_newer(candidate: str | None, current: str) -> bool:
-    if candidate is None:
+def is_newer(candidate: str | None, current: str | None) -> bool:
+    """Whether `candidate` has a higher SemVer precedence than `current`. Build metadata (`+...`) is ignored:
+    `28.4.0` is not newer than `28.4.0+4`, nor the other way round.
+    """
+    if not candidate or not current:
         return False
     a, b = parse(candidate), parse(current)
     if a is None or b is None:

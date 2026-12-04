@@ -109,6 +109,8 @@ Charts are read from ArgoCD Applications (single and multi-source), Flux HelmRel
 
 - A `targetRevision` that is a constraint (`1.x`, `*`, `>=1.2`) is `unknown`.
 - Pre-releases are ignored unless `helm.includePrerelease` is `true`.
+- Build metadata (what follows `+`) does not order versions, as in SemVer: a chart deployed as `28.4.0+4`
+  is `up-to-date` when the repository publishes `28.4.0`, and no update arrow is shown.
 - Subcharts (the `dependencies` of `Chart.yaml`, and their own subcharts, down to 3 levels) are
   compared the same way, each from its own repository; a local subchart (`file://`) is `unknown`.
 - The status of a chart is the worst status of the chart and of its subcharts that are deployed: a chart

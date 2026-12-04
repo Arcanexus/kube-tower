@@ -66,6 +66,7 @@ every request).
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
+| A chart deployed as `28.4.0+4` is `up-to-date` although the repository publishes `28.4.0` | Build metadata (`+4`) does not order versions in SemVer: both are the same version | Expected |
 | A tag reported `up-to-date` although a newer version exists | The newer version has a different tag shape (`1.2.3` vs `1.3.0-alpine`), another [versioning scheme](statuses.md#versioning-schemes) (`7` vs `4521`) or is a pre-release | Expected: kube-tower only compares tags of the same shape and scheme; enable `includePrerelease` for pre-releases |
 | An image is `outdated` with `new digest` while its tag is the latest | The tag was pushed again with a new build (see [tags pushed again](statuses.md#tags-pushed-again)); a node still keeps the old build under the tag | Pull the new build (restart with `imagePullPolicy: Always`, or pin the digest shown in the details), or `images.checkPushedAgain: false` |
 | Floating tag (`latest`) always `unknown` | No running digest known (workload not running, image not on nodes) | Expected; it becomes checkable once the image runs |

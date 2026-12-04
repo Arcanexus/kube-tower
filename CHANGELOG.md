@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Helm charts: a version with build metadata (`gitea` `28.4.0+4` deployed, `28.4.0` published) was shown with
+  an update arrow `28.4.0+4 → 28.4.0` and `28.4.0` as its latest minor/patch release, although its status was
+  `up-to-date`. As in SemVer, what follows `+` is ignored: the arrow only shows a newer version, and the
+  *Latest minor/patch* column keeps the deployed version.
+- Every page answered `500` with `opentelemetry-api` 1.46 (released 2026-12-04, pulled by fastapi 0.165):
+  fastapi calls `get_logger()` with the 1.45 arguments. `opentelemetry-api` is pinned to 1.45.0.
+
 ## [1.3.6] - 2026-12-03
 
 ### Added
