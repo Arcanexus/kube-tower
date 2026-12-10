@@ -99,7 +99,7 @@ redis:
     enabled: false
     image:
       repository: docker.io/valkey/valkey
-      tag: "9.2.1"
+      tag: "9.2.2"
       pullPolicy: IfNotPresent
     port: 6379
     resources:
