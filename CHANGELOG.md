@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Helm chart: Valkey image `9.2.1` → `9.2.2` (patch release).
+
 ### Fixed
 
 - Helm charts: a version with build metadata (`gitea` `28.4.0+4` deployed, `28.4.0` published) was shown with
