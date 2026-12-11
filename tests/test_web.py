@@ -417,6 +417,12 @@ def test_grafana_dashboard_uses_exported_metrics():
     exported |= {f"{m}_total" for m in re.findall(r'CounterMetricFamily\(\s*"(kube_tower_[a-z_]+)"', source)}
     used = set(re.findall(r"kube_tower_[a-z_]+", text))
     assert used == exported, (used - exported, exported - used)
+    # Every selector filters on the job: scraped twice (ServiceMonitor and a static scrape config), each
+    # series comes twice and the joins fail with "found duplicate series for the match group".
+    queries = re.findall(r'"(?:expr|definition|query)": ("(?:[^"\\]|\\.)*")', text)
+    queries = [json.loads(q) for q in queries if "kube_tower_" in q and "kube_tower_build_info, job)" not in q]
+    assert queries and not [q for q in queries if re.search(r'kube_tower_[a-z_]+(?![a-z_])(?!\{job=~"\$job")', q)]
+    assert [v["name"] for v in json.loads(text)["templating"]["list"]][:2] == ["datasource", "job"]
     # and each one documented
     docs = (Path(__file__).parents[1] / "docs/metrics.md").read_text()
     assert not [m for m in exported if f"`{m}`" not in docs]
