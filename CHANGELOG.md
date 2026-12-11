@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.7] - 2026-12-10
+
 ### Changed
 
 - Helm chart: Valkey image `9.2.1` → `9.2.2` (patch release).
