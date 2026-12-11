@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `opentelemetry-api` 1.45.0 → 1.46.1: 1.46.1 works with fastapi 0.165 again (1.46.0 made every page answer
+  `500`, see 1.3.7). fastapi 0.165.0 → 0.165.2 and uvicorn 0.55.0 → 0.56.0 (patch and minor releases).
+
 ### Fixed
 
 - Grafana dashboard: the *Workloads running an outdated image* table failed with `found duplicate series for
