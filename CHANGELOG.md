@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Grafana dashboard: the *Workloads running an outdated image* table failed with `found duplicate series for
+  the match group ... many-to-many matching not allowed` when a Prometheus scrapes kube-tower twice (the
+  chart's ServiceMonitor and a static scrape configuration), and every count was doubled. A **Job** selector
+  (the jobs of `kube_tower_build_info`) now filters every query of the dashboard on one job.
+
 ## [1.3.7] - 2026-12-10
 
 ### Changed

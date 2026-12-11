@@ -26,6 +26,11 @@ The ServiceMonitor sets `honorLabels: true`: kube-tower exports the `namespace` 
 of the **scanned** workloads, which must not be replaced by those of the kube-tower pod. Without
 the operator, set `honor_labels: true` in your scrape configuration for the same reason.
 
+Scrape kube-tower **once** per Prometheus: with both the ServiceMonitor and a static scrape
+configuration (or two jobs), every series comes twice, with a different `job`. The counts double and
+the joins fail with `found duplicate series for the match group ... many-to-many matching not allowed`.
+The Grafana dashboard filters every query on the selected **Job**, so it stays right in that case.
+
 ## Metrics
 
 Every metric is a gauge rebuilt from the last scan, except `kube_tower_scans_total`.
@@ -260,7 +265,8 @@ groups:
 
 The dashboard is [`charts/kube-tower/dashboards/kube-tower.json`](../charts/kube-tower/dashboards/kube-tower.json)
 (Grafana 10 or later), in the format Grafana exports for sharing externally (it can be uploaded to
-[grafana.com](https://grafana.com/grafana/dashboards/) as is). It has a data source selector and `cluster` / `namespace` filters, and shows:
+[grafana.com](https://grafana.com/grafana/dashboards/) as is). It has a data source selector, a `job` selector (the Prometheus job of
+the kube-tower metrics, for a Prometheus that scrapes kube-tower twice) and `cluster` / `namespace` filters, and shows:
 
 ![kube-tower Grafana dashboard](images/grafana.png)
 
