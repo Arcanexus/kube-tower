@@ -89,6 +89,50 @@ kubectl -n kube-tower create secret generic kube-tower-alice --from-literal=pass
 Passwords are read at each login: a new password applies without restart, and closes the sessions
 opened with the old one. A change of role applies to the open sessions too.
 
+## API keys
+
+Scripts and home dashboards ([Homepage, Dashy, Glance, Homarr](dashboards.md)) call the API with an API
+key rather than a password. Each key has a name, a role (`readonly`, `admin` or a role of `auth.roles`,
+which gives its permissions and clusters) and an optional expiration. The keys are declared in the values
+of the chart, as code; each key itself is in a Secret (an ExternalSecret works), never in the values:
+
+```yaml
+auth:
+  apiKeys:
+    - name: homepage
+      role: readonly
+      existingSecret: kube-tower-homepage   # Secret holding the key
+      key: apiKey                           # its key in that Secret (default apiKey)
+    - name: ci
+      role: team-ci
+      existingSecret: kube-tower-ci
+      expires: "2027-06-30"                 # last day it works (UTC); or a time: "2027-06-30T12:00:00Z"
+```
+
+```sh
+kubectl -n kube-tower create secret generic kube-tower-homepage --from-literal=apiKey="$(openssl rand -hex 32)"
+```
+
+The key goes in the `X-API-Key` header, or in `Authorization: Bearer`:
+
+```sh
+curl -H "X-API-Key: $KEY" https://kube-tower.example.com/api/summary
+curl -H "Authorization: Bearer $KEY" -X POST https://kube-tower.example.com/api/refresh   # with the scan permission
+```
+
+- Keys are read at each request: a key changed in its Secret applies without restart (the kubelet
+  refreshes the mounted Secret within a minute or so), the old one stops working.
+- An unknown or expired key gets a `401` that says so (`invalid API key`, `API key 'ci' expired (expires:
+  2027-06-30)`), logged with the address of the caller. A request with a key never falls back to a session
+  or to the anonymous role.
+- The actions done with a key are logged with its name, like those of a user. A key without the
+  permission of an action gets a `403`, see [RBAC](rbac.md).
+![API keys](images/api-keys.png)
+
+- The API tab of the [Administration](ui-administration.md#api) lists the keys, their role, their
+  expiration and whether they are **valid**, **expired** or their **key missing** (the Secret has no
+  value), never the keys themselves.
+
 ## Single sign-on (OIDC)
 
 kube-tower logs users in with an OpenID Connect provider (authorization code flow with PKCE, as a
@@ -250,18 +294,19 @@ the client (`X-Forwarded-For` behind an ingress).
 
 ## API and metrics
 
-Scripts call the API with the Basic auth of a local account:
+Scripts call the API with an [API key](#api-keys) (`X-API-Key` or `Authorization: Bearer`) or the Basic
+auth of a local account:
 
 ```sh
 curl -u admin:$PASSWORD -X POST https://kube-tower.example.com/api/refresh
 curl -u alice:$PASSWORD https://kube-tower.example.com/api/snapshot
 ```
 
-Without a session nor Basic auth, the API answers `401`. The health probes (`/healthz`,
+Without a session, an API key nor Basic auth, the API answers `401`. The health probes (`/healthz`,
 `/readyz`, `/leaderz`) are always open. `/metrics` stays open for Prometheus; with
 `metricsPublic: false` it needs the Basic auth of a local account (`basicAuth` of the
-ServiceMonitor). `/api/summary`, the counters for [home dashboards](dashboards.md), is open too;
-with `summaryPublic: false` it needs a login.
+ServiceMonitor). `/api/summary`, the counters for [home dashboards](dashboards.md), needs a login like
+the rest of the API (an API key, typically); `summaryPublic: true` opens it.
 
 ## Settings
 
@@ -281,7 +326,12 @@ auth:
   secretName: kube-tower-auth  # created with random values when missing (needs get and create on it)
   secretDir: /etc/kube-tower/auth   # where the ui pods find it mounted
   metricsPublic: true
-  summaryPublic: true
+  summaryPublic: false         # true: /api/summary open without login
+  apiKeys:                     # API keys: name, role, keyFile or keyEnv, expires (optional)
+    - name: homepage
+      role: readonly
+      keyFile: /etc/kube-tower/api-keys/0/apiKey   # or keyEnv: HOMEPAGE_API_KEY
+      expires: ""              # "" (never), 2027-06-30 (last day) or 2027-06-30T12:00:00Z
   url: ""                      # URL users open kube-tower with: the SSO sends them back to <url>auth/callback
   oidc:
     name: SSO

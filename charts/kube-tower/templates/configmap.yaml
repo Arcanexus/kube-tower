@@ -78,7 +78,13 @@ labels its pod, selected by the controller Service */ -}}
 {{- $secret := required (printf "auth.users[%d].existingSecret is required (Secret holding the password)" $i) $u.existingSecret }}
 {{- $users = append $users (dict "name" $name "role" ($u.role | default "readonly") "passwordFile" (printf "/etc/kube-tower/users/%d/%s" $i ($u.passwordKey | default "password"))) }}
 {{- end }}
-{{- $auth := dict "enabled" true "admin" .Values.auth.admin "users" $users "roles" (.Values.auth.roles | default dict) "anonymousRole" .Values.auth.anonymousRole "sessionDuration" .Values.auth.sessionDuration "metricsPublic" .Values.auth.metricsPublic "summaryPublic" .Values.auth.summaryPublic "secretName" (include "kube-tower.authSecretName" .) "secretDir" "/etc/kube-tower/auth" }}
+{{- $keys := list }}
+{{- range $i, $k := .Values.auth.apiKeys }}
+{{- $name := required (printf "auth.apiKeys[%d].name is required" $i) $k.name }}
+{{- $secret := required (printf "auth.apiKeys[%d].existingSecret is required (Secret holding the key)" $i) $k.existingSecret }}
+{{- $keys = append $keys (dict "name" $name "role" ($k.role | default "readonly") "keyFile" (printf "/etc/kube-tower/api-keys/%d/%s" $i ($k.key | default "apiKey")) "expires" (toString ($k.expires | default ""))) }}
+{{- end }}
+{{- $auth := dict "enabled" true "admin" .Values.auth.admin "users" $users "apiKeys" $keys "roles" (.Values.auth.roles | default dict) "anonymousRole" .Values.auth.anonymousRole "sessionDuration" .Values.auth.sessionDuration "metricsPublic" .Values.auth.metricsPublic "summaryPublic" .Values.auth.summaryPublic "secretName" (include "kube-tower.authSecretName" .) "secretDir" "/etc/kube-tower/auth" }}
 {{- with .Values.auth.oidc }}
 {{- if .issuer }}
 {{- /* The client id and secret come from their Secret as $KUBE_TOWER_OIDC_CLIENT_ID and _SECRET */ -}}

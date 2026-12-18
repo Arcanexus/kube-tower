@@ -6,6 +6,7 @@ are mounted from Kubernetes Secrets as files or env vars and referenced here.
 
 from __future__ import annotations
 
+import datetime as dt
 import os
 import re
 from dataclasses import dataclass, field, fields, is_dataclass
@@ -345,6 +346,37 @@ class LocalUser:
 
 
 @dataclass
+class ApiKey:
+    """A key for scripts and home dashboards (Homepage...), sent as `X-API-Key: <key>` or `Authorization: Bearer
+    <key>`. Like the passwords, the key is read from a file (mounted Secret) or an env var at each request, never
+    written in the ConfigMap: a new key applies without restart."""
+
+    name: str
+    role: str = "readonly"
+    key_file: str = ""
+    key_env: str = ""
+    # Last day the key works (2027-06-30: until the end of that day, UTC) or an exact time (2027-06-30T12:00:00Z).
+    # Empty: it never expires.
+    expires: str = ""
+
+    def expires_at(self) -> dt.datetime | None:
+        """When the key stops working, None when it never expires. Raises ValueError on a value that is no date."""
+        value = self.expires
+        if value in ("", None):
+            return None
+        if isinstance(value, dt.datetime):
+            parsed = value
+        elif isinstance(value, dt.date):  # YAML reads 2027-06-30 as a date
+            return dt.datetime.combine(value + dt.timedelta(days=1), dt.time(), dt.UTC)
+        else:
+            text = str(value).strip()
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+                return dt.datetime.combine(dt.date.fromisoformat(text) + dt.timedelta(days=1), dt.time(), dt.UTC)
+            parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
+
+
+@dataclass
 class OidcSettings:
     """Single sign-on with an OpenID Connect provider (Dex, Authentik, Keycloak, Entra ID, Okta...), the
     authorization code flow with PKCE. kube-tower is a confidential client of the provider."""
@@ -383,6 +415,8 @@ class AuthSettings:
     # Built-in `admin` account, its password in the auth Secret (`admin.password`, generated when missing).
     admin: bool = True
     users: list[LocalUser] = field(default_factory=list)
+    # Keys for scripts and home dashboards, each with a role and an optional expiration (see ApiKey).
+    api_keys: list[ApiKey] = field(default_factory=list)
     # Roles besides readonly and admin, by name: given to local users (users[].role) and OIDC groups (roleGroups).
     roles: dict[str, RoleSettings] = field(default_factory=dict)
     # Role of the visitors who are not logged in: "" (they must log in), readonly or a role of `roles`.
@@ -395,8 +429,9 @@ class AuthSettings:
     secret_dir: str = "/etc/kube-tower/auth"
     # /metrics stays open for Prometheus; false: it needs a login too (Basic auth of a local user).
     metrics_public: bool = True
-    # /api/summary (counters for home dashboards such as Homepage) stays open; false: it needs a login too.
-    summary_public: bool = True
+    # /api/summary (counters for home dashboards such as Homepage) open without login; false (default): it needs
+    # a login, an API key for instance.
+    summary_public: bool = False
     # URL users open kube-tower with, e.g. https://kube-tower.example.com/ (with its sub-path): needed by the SSO,
     # whose provider sends users back to <url>auth/callback.
     url: str = ""
@@ -550,6 +585,20 @@ def check_auth(auth: AuthSettings) -> None:
     names = [u.name for u in auth.users] + (["admin"] if auth.admin else [])
     if len(set(names)) != len(names):
         raise ValueError("auth.users: each name once (admin is the built-in account unless auth.admin is false)")
+    if bad := [k.name for k in auth.api_keys if k.role not in roles]:
+        raise ValueError(f"auth.apiKeys {', '.join(map(repr, bad))}: role must be one of {', '.join(roles)}")
+    keys = [k.name for k in auth.api_keys]
+    if len(set(keys)) != len(keys):
+        raise ValueError("auth.apiKeys: each name once")
+    if bad := [k.name for k in auth.api_keys if not k.key_file and not k.key_env]:
+        raise ValueError(f"auth.apiKeys {', '.join(map(repr, bad))}: set keyFile or keyEnv, where the key is read from")
+    for key in auth.api_keys:
+        try:
+            key.expires_at()
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"auth.apiKeys {key.name!r}: expires {key.expires!r} is not a date (2027-06-30) or a time (2027-06-30T12:00:00Z)"
+            ) from None
     oidc = auth.oidc
     if oidc.issuer:
         if not oidc.client_id:

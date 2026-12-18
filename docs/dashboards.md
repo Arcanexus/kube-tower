@@ -40,21 +40,26 @@ Parameters, as the filters of the top bar of the UI:
 - `running=false`: also the images no pod runs (declared by workloads without pods, cached on nodes). By
   default, like the UI, only the images a pod runs are counted.
 
-`/api/summary` needs no login, even with the login on: it only gives totals (no image, chart or CVE
-names) and counts every cluster. To put it behind the login, set `auth.summaryPublic: false` in the
-values of the chart; the widget then needs a local account (the `readonly` role is enough, see
-[authentication](authentication.md#local-accounts)), whose name and password it sends as Basic auth (a
-role limited to some clusters only counts those):
+With the login on (the default), give the dashboard an [API key](authentication.md#api-keys) with the
+`readonly` role: it sends it in the `X-API-Key` header. A role limited to some clusters only counts
+those.
 
 ```yaml
 # values.yaml of the kube-tower chart
 auth:
-  summaryPublic: false
-  users:
+  apiKeys:
     - name: homepage
       role: readonly
-      existingSecret: kube-tower-homepage   # kubectl create secret generic kube-tower-homepage --from-literal=password=...
+      existingSecret: kube-tower-homepage   # key apiKey of that Secret
+      # expires: "2027-06-30"               # optional
 ```
+
+```sh
+kubectl -n kube-tower create secret generic kube-tower-homepage --from-literal=apiKey="$(openssl rand -hex 32)"
+```
+
+To skip the key, `auth.summaryPublic: true` opens `/api/summary` without login: it only gives totals (no
+image, chart or CVE names) and then counts every cluster.
 
 The examples below use `http://kube-tower.kube-tower.svc` (the Service of the chart, when the dashboard
 runs in the same cluster); use the URL of your ingress otherwise.
@@ -73,9 +78,8 @@ runs in the same cluster); use the URL of your ingress otherwise.
         widget:
           type: customapi
           url: http://kube-tower.kube-tower.svc/api/summary
-          # with auth.summaryPublic: false only
-          # username: homepage
-          # password: "{{HOMEPAGE_VAR_KUBE_TOWER_PASSWORD}}"
+          headers:
+            X-API-Key: "{{HOMEPAGE_VAR_KUBE_TOWER_API_KEY}}"
           refreshInterval: 300000   # 5 minutes: the figures only change after a scan
           mappings:
             - field: imagesOutdated
@@ -121,8 +125,9 @@ Blocks read best with about four counters: pick those that matter to you. For mo
               format: relativeDate
 ```
 
-Homepage calls the API from its own server: kube-tower needs no CORS setting, and the browser never sees
-the password when there is one.
+`HOMEPAGE_VAR_KUBE_TOWER_API_KEY` is an environment variable of the Homepage pod, from the Secret of the
+key. Homepage calls the API from its own server: the browser never sees the key, and kube-tower needs no
+CORS setting.
 
 ## Dashy
 
@@ -137,9 +142,8 @@ sections:
         useProxy: true   # through Dashy's server: kube-tower sends no CORS headers
         options:
           url: http://kube-tower.kube-tower.svc/api/summary
-          # with auth.summaryPublic: false only
-          # username: homepage
-          # password: your-password
+          headers:
+            X-API-Key: your-api-key
           refreshInterval: 300000
           mappings:
             - field: imagesOutdated
@@ -172,10 +176,8 @@ In `glance.yml`:
   title-url: https://kube-tower.example.com
   cache: 5m
   url: http://kube-tower.kube-tower.svc/api/summary
-  # with auth.summaryPublic: false only
-  # basic-auth:
-  #   username: homepage
-  #   password: ${KUBE_TOWER_PASSWORD}
+  headers:
+    X-API-Key: ${KUBE_TOWER_API_KEY}
   template: |
     <div class="flex justify-between text-center">
       <div>
@@ -199,8 +201,8 @@ In `glance.yml`:
 [Custom API widget](https://homarr.dev/docs/widgets/custom-api/), from a definition made in
 **Management → Custom Widgets** (Homarr v2):
 
-1. **API source** `default`: base URL `http://kube-tower.kube-tower.svc`, no authentication (with
-   `auth.summaryPublic: false`: **basic**, with the account made for the dashboard).
+1. **API source** `default`: base URL `http://kube-tower.kube-tower.svc`, authentication **API-key
+   header** `X-API-Key`, with the key made for the dashboard.
 2. **Request** `summary`: `GET`, path `/api/summary`, kind **load**.
 3. **Template** (JSX), for example:
 

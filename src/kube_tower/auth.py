@@ -22,7 +22,7 @@ from pathlib import Path
 
 from kubernetes import client
 
-from kube_tower.config import PERMISSIONS, AuthSettings, LocalUser
+from kube_tower.config import PERMISSIONS, ApiKey, AuthSettings, LocalUser
 
 log = logging.getLogger(__name__)
 
@@ -35,7 +35,7 @@ PASSWORD_KEY, SESSION_KEY, DEX_KEY = "admin.password", "session.key", "dex.clien
 class User:
     name: str
     roles: tuple[str, ...]  # readonly, admin or roles of auth.roles
-    source: str = "local"  # local | oidc | anonymous
+    source: str = "local"  # local | oidc | anonymous | apikey
     permissions: frozenset[str] = frozenset()  # what the roles allow (config.PERMISSIONS)
     clusters: tuple[str, ...] | None = None  # patterns of the clusters the user sees, None: all of them
 
@@ -222,6 +222,41 @@ class Authenticator:
         except (ValueError, binascii.Error):
             return None
         return self.check_password(name, password)
+
+    @staticmethod
+    def _api_key_value(key: ApiKey) -> str:
+        if key.key_file:
+            try:
+                return Path(key.key_file).read_text().strip()
+            except OSError as exc:
+                log.warning("API key %r not readable from %s: %s", key.name, key.key_file, exc)
+                return ""
+        return os.environ.get(key.key_env, "").strip() if key.key_env else ""
+
+    def api_key_state(self, key: ApiKey, now: float | None = None) -> str:
+        """ok, expired or missing (no value where it is read from), for the Administration page."""
+        if not self._api_key_value(key):
+            return "missing"
+        expires = key.expires_at()
+        return "expired" if expires and expires.timestamp() <= (now or time.time()) else "ok"
+
+    def from_api_key(self, value: str, now: float | None = None) -> tuple[User | None, str]:
+        """The user of an API key (`X-API-Key` or `Authorization: Bearer`), or None and why it is refused."""
+        now = now or time.time()
+        matching = []
+        for key in self.settings.api_keys:
+            expected = self._api_key_value(key)
+            # compare_digest with every key: the time taken does not tell which one is close
+            if hmac.compare_digest(value.encode(), (expected or secrets.token_hex(16)).encode()) and expected:
+                matching.append(key)
+        if not matching:
+            return None, "invalid API key"
+        # The same value under several names (a key renewed under a new name): a valid one wins
+        for key in matching:
+            expires = key.expires_at()
+            if not expires or expires.timestamp() > now:
+                return self.user(key.name, [key.role], "apikey"), ""
+        return None, f"API key {matching[0].name!r} expired (expires: {matching[0].expires})"
 
     @property
     def local_accounts(self) -> bool:

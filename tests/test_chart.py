@@ -697,7 +697,7 @@ def test_auth(tmp_path):
         and settings.admin
         and settings.anonymous_role == "readonly"
         and settings.metrics_public
-        and settings.summary_public
+        and not settings.summary_public
     )
     assert settings.session_duration == 8 * 3600
     assert (settings.secret_name, settings.secret_dir) == ("kt-kube-tower-auth", "/etc/kube-tower/auth")
@@ -729,6 +729,26 @@ def test_auth(tmp_path):
     ]
     assert "auth.users[0].existingSecret is required" in render_error(
         tmp_path, {"auth": {"enabled": True, "users": [{"name": "x"}]}}
+    )
+
+
+def test_auth_api_keys(tmp_path):
+    keys = [
+        {"name": "homepage", "existingSecret": "kt-homepage"},
+        {"name": "ci", "role": "admin", "existingSecret": "kt-ci", "key": "token", "expires": "2027-06-30"},
+    ]
+    docs = render(tmp_path, {"auth": {"enabled": True, "apiKeys": keys, "summaryPublic": True}})
+    settings = app_settings(tmp_path, docs).auth
+    assert settings.summary_public
+    assert [(k.name, k.role, k.key_file, k.expires) for k in settings.api_keys] == [
+        ("homepage", "readonly", "/etc/kube-tower/api-keys/0/apiKey", ""),
+        ("ci", "admin", "/etc/kube-tower/api-keys/1/token", "2027-06-30"),
+    ]
+    assert volumes(docs)["api-key-1"]["secret"] == {"secretName": "kt-ci"}
+    mounts = {m["name"]: m["mountPath"] for m in container(docs)["volumeMounts"]}
+    assert mounts["api-key-0"] == "/etc/kube-tower/api-keys/0"
+    assert "auth.apiKeys[0].existingSecret is required" in render_error(
+        tmp_path, {"auth": {"enabled": True, "apiKeys": [{"name": "x"}]}}
     )
 
 

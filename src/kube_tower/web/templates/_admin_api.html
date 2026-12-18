@@ -12,7 +12,7 @@
     <thead><tr><th>Endpoint</th><th>What it does</th></tr></thead>
     <tbody>
       <tr><td><code>GET api/snapshot</code></td><td><small>Every image, chart, vulnerability and cluster of the last scan.</small></td></tr>
-      <tr><td><code>GET api/summary</code></td><td><small>The counters of the Overview, for a widget of Homepage, Dashy, Glance or Homarr (no login needed unless <code>auth.summaryPublic: false</code>).</small></td></tr>
+      <tr><td><code>GET api/summary</code></td><td><small>The counters of the Overview, for a widget of Homepage, Dashy, Glance or Homarr (with an API key, or open with <code>auth.summaryPublic: true</code>).</small></td></tr>
       <tr><td><code>POST api/refresh</code></td><td><small>Starts a full scan.</small></td></tr>
       <tr><td><code>POST api/rescan/image?ref=…</code></td><td><small>Checks every tag of an image again (versions and vulnerabilities).</small></td></tr>
       <tr><td><code>POST api/rescan/chart?…</code></td><td><small>Checks a chart and its subcharts again.</small></td></tr>
@@ -24,3 +24,27 @@
   </table>
   </div>
 </article>
+{% if api_keys is defined %}
+<article id="api-keys">
+  <header>{{ icon("key") }}API keys</header>
+  <p><small>For scripts and home dashboards (Homepage...): sent as <code>X-API-Key: &lt;key&gt;</code> or <code>Authorization: Bearer &lt;key&gt;</code>. Declared in <code>auth.apiKeys</code>, the keys themselves in Secrets: their values are never displayed.</small></p>
+  <div class="overflow-auto">
+  <table class="striped compact">
+    <thead><tr><th>Name</th><th>Role</th><th>Expires</th><th>State</th></tr></thead>
+    <tbody>
+    {% for key, expires, state in api_keys %}
+      <tr>
+        <td><code>{{ key.name }}</code></td><td>{{ key.role }}</td>
+        <td>{% if expires %}<time datetime="{{ expires.isoformat() }}" title="Works until {{ expires.strftime('%Y-%m-%d %H:%M UTC') }}">{{ key.expires }}</time>{% else %}never{% endif %}</td>
+        <td>{% if state == "ok" %}<span class="badge badge-up-to-date">{{ icon("ok") }}valid</span>
+          {%- elif state == "expired" %}<span class="badge badge-error">{{ icon("error") }}expired</span>
+          {%- else %}<span class="badge badge-error" title="No value in {{ key.key_file or ('$' ~ key.key_env) }}">{{ icon("error") }}key missing</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4">No API key: add some in <code>auth.apiKeys</code> (see the <a href="https://github.com/Arcanexus/kube-tower/wiki/Authentication#api-keys" target="_blank" rel="noopener">documentation</a>).</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</article>
+{% endif %}

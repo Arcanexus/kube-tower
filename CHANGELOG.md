@@ -10,8 +10,13 @@ All notable changes to this project are documented here. The format follows
 
 - `GET /api/summary`: the counters of the Overview as one flat JSON object (images and charts to update,
   minor/patch and major updates, critical and high CVEs, images with critical CVEs, fixable critical CVEs, to do, clusters, last
-  scan), with `cluster` and `running` as the filters of the UI. Open without login like `/metrics`
-  (`auth.summaryPublic: false` puts it behind the login). New documentation page *Homepage and
+  scan), with `cluster` and `running` as the filters of the UI. Behind the login like the rest of the API;
+  `auth.summaryPublic: true` opens it.
+- API keys (`auth.apiKeys`): keys for scripts and home dashboards, sent as `X-API-Key` or
+  `Authorization: Bearer`, each with a name, a role (permissions and clusters from RBAC) and an optional
+  expiration (`expires`: last day or exact time), declared in the values with the key in a Secret (read
+  at each request: rotated without restart). Unknown and expired keys get a `401` that says why; the API
+  tab of the Administration lists the keys and their state, never their values. New documentation page *Homepage and
   dashboards*: a kube-tower widget on Homepage (customapi), Dashy, Glance and Homarr.
 
 ### Changed
