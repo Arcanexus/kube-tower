@@ -110,8 +110,14 @@ auth:
 ```
 
 ```sh
-kubectl -n kube-tower create secret generic kube-tower-homepage --from-literal=apiKey="$(openssl rand -hex 32)"
+kubectl -n kube-tower create secret generic kube-tower-homepage --from-literal=apiKey="kt_$(openssl rand -hex 32)"
 ```
+
+A key is `kt_` followed by 32 to 256 letters, digits, `-` or `_`, e.g. `kt_` and 64 random hexadecimal
+digits as above. The prefix tells what the key is, like `sk-ant-` for the keys of Anthropic: a secret
+scanner can look for it (for instance a custom pattern `kt_[A-Za-z0-9_-]{32,256}` in GitHub secret
+scanning). A key in another format never works:
+it shows as **wrong format** in the Administration, with one warning in the logs.
 
 The key goes in the `X-API-Key` header, or in `Authorization: Bearer`:
 
@@ -130,8 +136,8 @@ curl -H "Authorization: Bearer $KEY" -X POST https://kube-tower.example.com/api/
 ![API keys](images/api-keys.png)
 
 - The API tab of the [Administration](ui-administration.md#api) lists the keys, their role, their
-  expiration and whether they are **valid**, **expired** or their **key missing** (the Secret has no
-  value), never the keys themselves.
+  expiration and whether they are **valid**, **expired**, in the **wrong format** or their **key
+  missing** (the Secret has no value), never the keys themselves.
 
 ## Single sign-on (OIDC)
 

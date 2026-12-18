@@ -27,7 +27,7 @@
 {% if api_keys is defined %}
 <article id="api-keys">
   <header>{{ icon("key") }}API keys</header>
-  <p><small>For scripts and home dashboards (Homepage...): sent as <code>X-API-Key: &lt;key&gt;</code> or <code>Authorization: Bearer &lt;key&gt;</code>. Declared in <code>auth.apiKeys</code>, the keys themselves in Secrets: their values are never displayed.</small></p>
+  <p><small>For scripts and home dashboards (Homepage...): sent as <code>X-API-Key: &lt;key&gt;</code> or <code>Authorization: Bearer &lt;key&gt;</code>, in the format <code>kt_</code> followed by at least 32 random characters (<code>echo "kt_$(openssl rand -hex 32)"</code>). Declared in <code>auth.apiKeys</code>, the keys themselves in Secrets: their values are never displayed.</small></p>
   <div class="overflow-auto">
   <table class="striped compact">
     <thead><tr><th>Name</th><th>Role</th><th>Expires</th><th>State</th></tr></thead>
@@ -38,6 +38,7 @@
         <td>{% if expires %}<time datetime="{{ expires.isoformat() }}" title="Works until {{ expires.strftime('%Y-%m-%d %H:%M UTC') }}">{{ key.expires }}</time>{% else %}never{% endif %}</td>
         <td>{% if state == "ok" %}<span class="badge badge-up-to-date">{{ icon("ok") }}valid</span>
           {%- elif state == "expired" %}<span class="badge badge-error">{{ icon("error") }}expired</span>
+          {%- elif state == "format" %}<span class="badge badge-error" title="Expected kt_ followed by at least 32 letters, digits, - or _">{{ icon("error") }}wrong format</span>
           {%- else %}<span class="badge badge-error" title="No value in {{ key.key_file or ('$' ~ key.key_env) }}">{{ icon("error") }}key missing</span>{% endif %}</td>
       </tr>
     {% else %}

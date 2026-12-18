@@ -295,7 +295,8 @@ auth:
   #     passwordKey: password
   users: []
   # API keys for scripts and home dashboards (Homepage...), sent as X-API-Key: <key> or Authorization: Bearer
-  # <key>. The key is in a Secret (rotated without restart); expires is optional (see docs/authentication.md):
+  # <key>. The key is in a Secret (rotated without restart), in the format kt_ followed by 32 to 256 letters,
+  # digits, - or _ (echo "kt_$(openssl rand -hex 32)"); expires is optional (see docs/authentication.md):
   #   - name: homepage
   #     role: readonly          # readonly, admin or a role of auth.roles
   #     existingSecret: kube-tower-homepage

@@ -55,7 +55,7 @@ auth:
 ```
 
 ```sh
-kubectl -n kube-tower create secret generic kube-tower-homepage --from-literal=apiKey="$(openssl rand -hex 32)"
+kubectl -n kube-tower create secret generic kube-tower-homepage --from-literal=apiKey="kt_$(openssl rand -hex 32)"
 ```
 
 To skip the key, `auth.summaryPublic: true` opens `/api/summary` without login: it only gives totals (no

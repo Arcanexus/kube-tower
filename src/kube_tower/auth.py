@@ -15,6 +15,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -101,6 +102,13 @@ def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str
     return data
 
 
+# Format of the API keys: a prefix that says what they are (secret scanners can look for it, like sk-ant- for
+# the keys of Anthropic) and at least 32 random characters. Make one with: echo "kt_$(openssl rand -hex 32)"
+API_KEY_PREFIX = "kt_"
+API_KEY_FORMAT = re.compile(r"kt_[A-Za-z0-9_-]{32,256}")
+API_KEY_FORMAT_TEXT = "kt_ followed by 32 to 256 letters, digits, - or _ (e.g. kt_$(openssl rand -hex 32))"
+
+
 class Authenticator:
     """Checks passwords and session cookies for one process with the ui role."""
 
@@ -109,6 +117,7 @@ class Authenticator:
         # Values of the auth Secret read from the Kubernetes API by a process running the controller: used until
         # the kubelet has mounted the Secret (about a minute after it is created).
         self.fallback: dict[str, str] = {}
+        self._bad_format: set[str] = set()  # API keys whose value is in the wrong format, already logged
 
     @property
     def enabled(self) -> bool:
@@ -224,7 +233,7 @@ class Authenticator:
         return self.check_password(name, password)
 
     @staticmethod
-    def _api_key_value(key: ApiKey) -> str:
+    def _api_key_raw(key: ApiKey) -> str:
         if key.key_file:
             try:
                 return Path(key.key_file).read_text().strip()
@@ -233,16 +242,31 @@ class Authenticator:
                 return ""
         return os.environ.get(key.key_env, "").strip() if key.key_env else ""
 
+    def _api_key_value(self, key: ApiKey) -> str:
+        """The key, empty when it is not set or not in the format of the API keys (then it never matches)."""
+        value = self._api_key_raw(key)
+        if value and not API_KEY_FORMAT.fullmatch(value):
+            if key.name not in self._bad_format:  # once per key, not at each request
+                self._bad_format.add(key.name)
+                log.warning("API key %r refused: its value is not in the expected format, %s", key.name, API_KEY_FORMAT_TEXT)
+            return ""
+        self._bad_format.discard(key.name)
+        return value
+
     def api_key_state(self, key: ApiKey, now: float | None = None) -> str:
-        """ok, expired or missing (no value where it is read from), for the Administration page."""
-        if not self._api_key_value(key):
+        """ok, expired, missing (no value where it is read from) or format (a value in the wrong format)."""
+        if not self._api_key_raw(key):
             return "missing"
+        if not self._api_key_value(key):
+            return "format"
         expires = key.expires_at()
         return "expired" if expires and expires.timestamp() <= (now or time.time()) else "ok"
 
     def from_api_key(self, value: str, now: float | None = None) -> tuple[User | None, str]:
         """The user of an API key (`X-API-Key` or `Authorization: Bearer`), or None and why it is refused."""
         now = now or time.time()
+        if not API_KEY_FORMAT.fullmatch(value):
+            return None, f"invalid API key: expected {API_KEY_FORMAT_TEXT.split(' (')[0]}"
         matching = []
         for key in self.settings.api_keys:
             expected = self._api_key_value(key)

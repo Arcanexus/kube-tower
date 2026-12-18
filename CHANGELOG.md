@@ -15,7 +15,8 @@ All notable changes to this project are documented here. The format follows
 - API keys (`auth.apiKeys`): keys for scripts and home dashboards, sent as `X-API-Key` or
   `Authorization: Bearer`, each with a name, a role (permissions and clusters from RBAC) and an optional
   expiration (`expires`: last day or exact time), declared in the values with the key in a Secret (read
-  at each request: rotated without restart). Unknown and expired keys get a `401` that says why; the API
+  at each request: rotated without restart). Keys have a fixed format, `kt_` followed by 32 to 256
+  letters, digits, `-` or `_` (a prefix secret scanners can look for); a key in another format never works. Unknown and expired keys get a `401` that says why; the API
   tab of the Administration lists the keys and their state, never their values. New documentation page *Homepage and
   dashboards*: a kube-tower widget on Homepage (customapi), Dashy, Glance and Homarr.
 

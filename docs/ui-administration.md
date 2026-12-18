@@ -62,7 +62,7 @@ the list of that cluster. See [clusters](clusters.md). Their nodes are on the [C
 Links to the API documentation (`api/docs`), the last scan as JSON (`api/snapshot`) and the metrics
 (`metrics`), and the list of the endpoints, among them `api/summary` for [home dashboards](dashboards.md).
 With the login on, the **API keys** of `auth.apiKeys`: name, role, expiration and whether each one is
-**valid**, **expired** or its **key missing**, never the keys themselves (see
+**valid**, **expired**, in the **wrong format** or its **key missing**, never the keys themselves (see
 [API keys](authentication.md#api-keys)). See [API](api.md).
 
 ## Logs
