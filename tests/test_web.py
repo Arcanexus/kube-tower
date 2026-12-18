@@ -1824,3 +1824,21 @@ def test_versioned_tag_pushed_again():
     assert not app.pushed_again
     detail = client.get("/images/detail", params={"ref": "ghcr.io/org/app:2.0"}).text
     assert "pushed again since the pods pulled it" not in detail
+
+
+def test_summary_api_for_dashboards():
+    client, scanner = _client()
+    data = client.get("/api/summary").json()
+    from kube_tower.web.summary import summarize
+
+    s = summarize(scanner.snapshot, running=True)
+    assert data["images"] == s.images_total and data["charts"] == s.charts_total
+    assert data["imagesOutdated"] == s.images["outdated"] and data["clusters"] == len(scanner.snapshot.clusters)
+    assert data["imagesCritical"] == s.vulnerabilities.images_with["critical"]
+    assert set(data) >= {"imagesMajor", "chartsMajor", "fixableCritical", "toDo", "scanning", "lastScan"}
+    assert all(isinstance(v, int) for k, v in data.items() if k not in ("scanning", "lastScan"))
+    # all images (running=false) and one cluster, as the filters of the UI
+    every = client.get("/api/summary?running=false").json()
+    assert every["images"] == summarize(scanner.snapshot).images_total >= data["images"]
+    one = client.get("/api/summary?cluster=nope").json()
+    assert one["images"] == 0 and one["clusters"] == 0

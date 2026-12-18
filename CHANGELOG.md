@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `GET /api/summary`: the counters of the Overview as one flat JSON object (images and charts to update,
+  minor/patch and major updates, images with critical CVEs, fixable critical CVEs, to do, clusters, last
+  scan), with `cluster` and `running` as the filters of the UI. New documentation page *Homepage and
+  dashboards*: a kube-tower widget on Homepage (customapi), Dashy, Glance and Homarr.
+
 ### Changed
 
 - `opentelemetry-api` 1.45.0 → 1.46.1: 1.46.1 works with fastapi 0.165 again (1.46.0 made every page answer

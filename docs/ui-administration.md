@@ -60,7 +60,8 @@ the list of that cluster. See [clusters](clusters.md). Their nodes are on the [C
 ## API
 
 Links to the API documentation (`api/docs`), the last scan as JSON (`api/snapshot`) and the metrics
-(`metrics`). See [API](api.md).
+(`metrics`), and the list of the endpoints, among them `api/summary` for [home dashboards](dashboards.md).
+See [API](api.md).
 
 ## Logs
 

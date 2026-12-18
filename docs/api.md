@@ -10,6 +10,7 @@ OpenAPI documentation is served by kube-tower itself on `/api/docs`; the API tab
 | Endpoint | Description |
 | --- | --- |
 | `GET /api/snapshot` | The last scan: images, charts, clusters and their nodes, errors, timestamps |
+| `GET /api/summary` | The counters of the Overview as one flat object (images and charts to update, critical CVEs, to do, clusters, last scan), for [home dashboards](dashboards.md) such as Homepage; `cluster=…` and `running=false` as the filters of the UI |
 | `POST /api/refresh` | Start a scan now (`{"started": false}` if one is already running) |
 | `POST /api/rescan/image?ref=…` | Check an image again (`ref` as in the snapshot, e.g. `docker.io/library/nginx:1.25`): every image with its name is checked (all tags, including the new ones found on the clusters); `versions=false` or `vulnerabilities=false` to skip one part. 202 when started, 409 with a `reason` if a scan is running, 404 if unknown |
 | `POST /api/rescan/chart?cluster=…&namespace=…&app=…&chart=…` | Check one Helm chart and its subcharts again (`namespace` is the Application's namespace) |
