@@ -692,7 +692,13 @@ def test_auth(tmp_path):
     docs = render(tmp_path, {"auth": values})
     settings = app_settings(tmp_path, docs).auth
     assert settings.roles == {"team-prod": RoleSettings(["rescan", "connectivity"], ["prod-*"])}
-    assert settings.enabled and settings.admin and settings.anonymous_role == "readonly" and settings.metrics_public
+    assert (
+        settings.enabled
+        and settings.admin
+        and settings.anonymous_role == "readonly"
+        and settings.metrics_public
+        and settings.summary_public
+    )
     assert settings.session_duration == 8 * 3600
     assert (settings.secret_name, settings.secret_dir) == ("kt-kube-tower-auth", "/etc/kube-tower/auth")
     assert [(u.name, u.role, u.password_file) for u in settings.users] == [

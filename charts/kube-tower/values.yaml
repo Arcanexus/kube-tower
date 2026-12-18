@@ -312,6 +312,9 @@ auth:
   existingSecret: ""
   # /metrics stays open for Prometheus; false: it needs the Basic auth of a local user.
   metricsPublic: true
+  # /api/summary (the counters of the Overview, for a Homepage widget...) stays open; false: it needs the
+  # Basic auth of a local user. See docs/dashboards.md.
+  summaryPublic: true
   # URL users open kube-tower with (with its sub-path), e.g. https://kube-tower.example.com/: needed by the
   # SSO, the provider sends the users back to <url>auth/callback.
   url: ""

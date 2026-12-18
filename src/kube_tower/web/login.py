@@ -162,7 +162,11 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         path = request.url.path
         user = user_of(request)
         current.set((True, user))
-        if path.startswith(OPEN_PATHS) or (path == "/metrics" and settings.metrics_public):
+        if (
+            path.startswith(OPEN_PATHS)
+            or (path == "/metrics" and settings.metrics_public)
+            or (path == "/api/summary" and settings.summary_public)
+        ):
             return await call_next(request)
         if user is None:
             return unauthenticated(request)

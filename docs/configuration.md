@@ -129,6 +129,7 @@ auth:                          # login on the UI and the API, see authentication
   secretName: kube-tower-auth  # admin.password and session.key, created with random values when missing
   secretDir: /etc/kube-tower/auth
   metricsPublic: true          # false: /metrics needs the Basic auth of a local account
+  summaryPublic: true          # false: /api/summary needs a login too (see dashboards.md)
   url: ""                      # URL users open kube-tower with (needed by the SSO)
   oidc:                        # single sign-on, see authentication.md#single-sign-on-oidc
     issuer: ""                 # empty: no SSO

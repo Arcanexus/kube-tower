@@ -362,3 +362,14 @@ def test_role_limited_to_clusters(secret_dir, monkeypatch):
     # The admin still sees everything
     c.cookies.clear()
     assert len(c.get("/api/snapshot", auth=("admin", "s3cret")).json()["images"]) == 3
+
+
+def test_summary_is_public_unless_closed(secret_dir):
+    c, _ = _client(_settings(secret_dir))
+    assert c.get("/api/snapshot").status_code == 401
+    r = c.get("/api/summary")
+    assert r.status_code == 200 and "imagesOutdated" in r.json()
+
+    c, _ = _client(_settings(secret_dir, summary_public=False))
+    assert c.get("/api/summary").status_code == 401
+    assert c.get("/api/summary", auth=("admin", "s3cret")).status_code == 200

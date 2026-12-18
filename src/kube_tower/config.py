@@ -395,6 +395,8 @@ class AuthSettings:
     secret_dir: str = "/etc/kube-tower/auth"
     # /metrics stays open for Prometheus; false: it needs a login too (Basic auth of a local user).
     metrics_public: bool = True
+    # /api/summary (counters for home dashboards such as Homepage) stays open; false: it needs a login too.
+    summary_public: bool = True
     # URL users open kube-tower with, e.g. https://kube-tower.example.com/ (with its sub-path): needed by the SSO,
     # whose provider sends users back to <url>auth/callback.
     url: str = ""

@@ -40,13 +40,16 @@ Parameters, as the filters of the top bar of the UI:
 - `running=false`: also the images no pod runs (declared by workloads without pods, cached on nodes). By
   default, like the UI, only the images a pod runs are counted.
 
-With the login on (the default), create a local account with the `readonly` role for the dashboard (see
-[authentication](authentication.md#local-accounts)) and give its name and password to the widget: they
-are sent as Basic auth. A role limited to some clusters only counts those.
+`/api/summary` needs no login, even with the login on: it only gives totals (no image, chart or CVE
+names) and counts every cluster. To put it behind the login, set `auth.summaryPublic: false` in the
+values of the chart; the widget then needs a local account (the `readonly` role is enough, see
+[authentication](authentication.md#local-accounts)), whose name and password it sends as Basic auth (a
+role limited to some clusters only counts those):
 
 ```yaml
 # values.yaml of the kube-tower chart
 auth:
+  summaryPublic: false
   users:
     - name: homepage
       role: readonly
@@ -70,8 +73,9 @@ runs in the same cluster); use the URL of your ingress otherwise.
         widget:
           type: customapi
           url: http://kube-tower.kube-tower.svc/api/summary
-          username: homepage
-          password: "{{HOMEPAGE_VAR_KUBE_TOWER_PASSWORD}}"
+          # with auth.summaryPublic: false only
+          # username: homepage
+          # password: "{{HOMEPAGE_VAR_KUBE_TOWER_PASSWORD}}"
           refreshInterval: 300000   # 5 minutes: the figures only change after a scan
           mappings:
             - field: imagesOutdated
@@ -117,8 +121,8 @@ Blocks read best with about four counters: pick those that matter to you. For mo
               format: relativeDate
 ```
 
-Homepage calls the API from its own server: the browser never sees the password, and kube-tower needs no
-CORS setting.
+Homepage calls the API from its own server: kube-tower needs no CORS setting, and the browser never sees
+the password when there is one.
 
 ## Dashy
 
@@ -133,8 +137,9 @@ sections:
         useProxy: true   # through Dashy's server: kube-tower sends no CORS headers
         options:
           url: http://kube-tower.kube-tower.svc/api/summary
-          username: homepage
-          password: your-password
+          # with auth.summaryPublic: false only
+          # username: homepage
+          # password: your-password
           refreshInterval: 300000
           mappings:
             - field: imagesOutdated
@@ -167,9 +172,10 @@ In `glance.yml`:
   title-url: https://kube-tower.example.com
   cache: 5m
   url: http://kube-tower.kube-tower.svc/api/summary
-  basic-auth:
-    username: homepage
-    password: ${KUBE_TOWER_PASSWORD}
+  # with auth.summaryPublic: false only
+  # basic-auth:
+  #   username: homepage
+  #   password: ${KUBE_TOWER_PASSWORD}
   template: |
     <div class="flex justify-between text-center">
       <div>
@@ -193,8 +199,8 @@ In `glance.yml`:
 [Custom API widget](https://homarr.dev/docs/widgets/custom-api/), from a definition made in
 **Management → Custom Widgets** (Homarr v2):
 
-1. **API source** `default`: base URL `http://kube-tower.kube-tower.svc`, authentication **basic** with
-   the account made for the dashboard.
+1. **API source** `default`: base URL `http://kube-tower.kube-tower.svc`, no authentication (with
+   `auth.summaryPublic: false`: **basic**, with the account made for the dashboard).
 2. **Request** `summary`: `GET`, path `/api/summary`, kind **load**.
 3. **Template** (JSX), for example:
 

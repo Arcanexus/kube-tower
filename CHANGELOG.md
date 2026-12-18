@@ -10,7 +10,8 @@ All notable changes to this project are documented here. The format follows
 
 - `GET /api/summary`: the counters of the Overview as one flat JSON object (images and charts to update,
   minor/patch and major updates, critical and high CVEs, images with critical CVEs, fixable critical CVEs, to do, clusters, last
-  scan), with `cluster` and `running` as the filters of the UI. New documentation page *Homepage and
+  scan), with `cluster` and `running` as the filters of the UI. Open without login like `/metrics`
+  (`auth.summaryPublic: false` puts it behind the login). New documentation page *Homepage and
   dashboards*: a kube-tower widget on Homepage (customapi), Dashy, Glance and Homarr.
 
 ### Changed

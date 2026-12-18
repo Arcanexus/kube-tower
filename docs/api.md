@@ -30,7 +30,7 @@ With the login on (the default), the API needs a session or the Basic auth of a 
 for every role, each `POST` and `DELETE` for the roles with its permission (others get a 403 naming
 it, see [RBAC](rbac.md)). A role limited to some clusters only gets those in
 `/api/snapshot` and the other answers. `/healthz`,
-`/readyz` and `/metrics` stay open (see [authentication](authentication.md#api-and-metrics)).
+`/readyz`, `/metrics` and `/api/summary` stay open (see [authentication](authentication.md#api-and-metrics)).
 
 Requests that change something (`POST`, `DELETE`) are refused with a 403 when a browser says they come
 from another site (`Sec-Fetch-Site`, else `Origin` compared with the host, or `X-Forwarded-Host` behind a

@@ -260,7 +260,8 @@ curl -u alice:$PASSWORD https://kube-tower.example.com/api/snapshot
 Without a session nor Basic auth, the API answers `401`. The health probes (`/healthz`,
 `/readyz`, `/leaderz`) are always open. `/metrics` stays open for Prometheus; with
 `metricsPublic: false` it needs the Basic auth of a local account (`basicAuth` of the
-ServiceMonitor).
+ServiceMonitor). `/api/summary`, the counters for [home dashboards](dashboards.md), is open too;
+with `summaryPublic: false` it needs a login.
 
 ## Settings
 
@@ -280,6 +281,7 @@ auth:
   secretName: kube-tower-auth  # created with random values when missing (needs get and create on it)
   secretDir: /etc/kube-tower/auth   # where the ui pods find it mounted
   metricsPublic: true
+  summaryPublic: true
   url: ""                      # URL users open kube-tower with: the SSO sends them back to <url>auth/callback
   oidc:
     name: SSO
