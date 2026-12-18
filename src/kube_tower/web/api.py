@@ -77,6 +77,14 @@ async def summary(request: Request, cluster: str = "", running: bool = True) -> 
     _, to_do = todo(snap, running=running, cluster=cluster)
     clusters = [c for c in snap.clusters if not cluster or c.name == cluster]
     v = s.vulnerabilities
+    # Distinct CVEs of the images counted: one CVE found in several images counts once
+    images = [r for r in snap.images if (not running or r.running) and (not cluster or cluster in r.clusters)]
+    found = {
+        (x.id, x.severity)
+        for r in images
+        if r.vulnerabilities and not r.vulnerabilities.message
+        for x in r.vulnerabilities.vulnerabilities
+    }
     backend = request.app.state.backend
     return {
         "clusters": len(clusters),
@@ -97,6 +105,8 @@ async def summary(request: Request, cluster: str = "", running: bool = True) -> 
         "imagesScanned": v.scanned,
         "imagesCritical": v.images_with[Severity.CRITICAL],
         "imagesHigh": v.images_with[Severity.HIGH],
+        "cvesCritical": sum(1 for _, sev in found if sev == Severity.CRITICAL),
+        "cvesHigh": sum(1 for _, sev in found if sev == Severity.HIGH),
         "fixableCritical": v.fixable_critical,
         "endOfLife": v.eosl,
         "toDo": to_do,

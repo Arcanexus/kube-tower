@@ -1835,7 +1835,15 @@ def test_summary_api_for_dashboards():
     assert data["images"] == s.images_total and data["charts"] == s.charts_total
     assert data["imagesOutdated"] == s.images["outdated"] and data["clusters"] == len(scanner.snapshot.clusters)
     assert data["imagesCritical"] == s.vulnerabilities.images_with["critical"]
-    assert set(data) >= {"imagesMajor", "chartsMajor", "fixableCritical", "toDo", "scanning", "lastScan"}
+    critical = {
+        x.id
+        for r in scanner.snapshot.images
+        if r.running and r.vulnerabilities
+        for x in r.vulnerabilities.vulnerabilities
+        if x.severity == "critical"
+    }
+    assert data["cvesCritical"] == len(critical) > 0
+    assert set(data) >= {"cvesHigh", "imagesMajor", "chartsMajor", "fixableCritical", "toDo", "scanning", "lastScan"}
     assert all(isinstance(v, int) for k, v in data.items() if k not in ("scanning", "lastScan"))
     # all images (running=false) and one cluster, as the filters of the UI
     every = client.get("/api/summary?running=false").json()

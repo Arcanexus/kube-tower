@@ -1,7 +1,6 @@
 # Homepage and other dashboards
 
-Show the figures of kube-tower on your home dashboard: images and charts to update, images with critical
-CVEs, the to do list, unreachable clusters. Every dashboard below reads the same endpoint,
+Show the figures of kube-tower on your home dashboard: outdated images and charts, critical CVEs, the to do list, unreachable clusters. Every dashboard below reads the same endpoint,
 `GET /api/summary`, with the generic JSON widget it already has: nothing to install.
 
 ## The summary endpoint
@@ -15,7 +14,8 @@ CVEs, the to do list, unreachable clusters. Every dashboard below reads the same
   "imagesMinor": 5, "imagesMajor": 2,
   "charts": 6, "chartsOutdated": 3, "chartsUpToDate": 3, "chartsError": 0,
   "chartsMinor": 2, "chartsMajor": 1,
-  "imagesScanned": 17, "imagesCritical": 2, "imagesHigh": 5, "fixableCritical": 4, "endOfLife": 1,
+  "imagesScanned": 17, "imagesCritical": 2, "imagesHigh": 5, "cvesCritical": 7, "cvesHigh": 31,
+  "fixableCritical": 4, "endOfLife": 1,
   "toDo": 9,
   "scanning": false, "lastScan": "2026-12-18T14:02:11+00:00"
 }
@@ -28,7 +28,8 @@ CVEs, the to do list, unreachable clusters. Every dashboard below reads the same
 | `imagesMinor`, `imagesMajor` | images with a newer minor/patch release of their major version, with a newer major version (an image can be in both) |
 | `charts`, `chartsOutdated`, `chartsUpToDate`, `chartsError`, `chartsMinor`, `chartsMajor` | the same for the Helm charts (worst status of the chart and its subcharts) |
 | `imagesScanned`, `imagesCritical`, `imagesHigh` | images scanned for vulnerabilities, those with at least one critical, high CVE |
-| `fixableCritical` | critical CVEs that have a fixed version, all images |
+| `cvesCritical`, `cvesHigh` | number of critical, high CVEs (a CVE found in several images counts once) |
+| `fixableCritical` | critical CVEs that have a fixed version, counted in each image where they are found |
 | `endOfLife` | images whose OS release gets no more security fixes |
 | `toDo` | items of the *To do* list of the Overview |
 | `scanning`, `lastScan` | a scan is running; end of the last scan (ISO 8601, `null` before the first one) |
@@ -74,13 +75,13 @@ runs in the same cluster); use the URL of your ingress otherwise.
           refreshInterval: 300000   # 5 minutes: the figures only change after a scan
           mappings:
             - field: imagesOutdated
-              label: Images
+              label: Outdated images
               format: number
             - field: chartsOutdated
-              label: Charts
+              label: Outdated charts
               format: number
-            - field: imagesCritical
-              label: Critical
+            - field: cvesCritical
+              label: Critical CVEs
               format: number
             - field: toDo
               label: To do
@@ -101,6 +102,9 @@ Blocks read best with about four counters: pick those that matter to you. For mo
               format: number
             - field: chartsOutdated
               label: Outdated charts
+              format: number
+            - field: cvesCritical
+              label: Critical CVEs
               format: number
             - field: fixableCritical
               label: Fixable critical CVEs
@@ -139,8 +143,8 @@ sections:
             - field: chartsOutdated
               label: Outdated charts
               format: number
-            - field: imagesCritical
-              label: Images with critical CVEs
+            - field: cvesCritical
+              label: Critical CVEs
               format: number
             - field: lastScan
               label: Last scan
@@ -170,19 +174,15 @@ In `glance.yml`:
     <div class="flex justify-between text-center">
       <div>
         <div class="color-highlight size-h3">{{ .JSON.Int "imagesOutdated" }}</div>
-        <div class="size-h6">IMAGES</div>
+        <div class="size-h6">OUTDATED IMAGES</div>
       </div>
       <div>
         <div class="color-highlight size-h3">{{ .JSON.Int "chartsOutdated" }}</div>
-        <div class="size-h6">CHARTS</div>
+        <div class="size-h6">OUTDATED CHARTS</div>
       </div>
       <div>
-        <div class="{{ if gt (.JSON.Int "imagesCritical") 0 }}color-negative{{ else }}color-positive{{ end }} size-h3">{{ .JSON.Int "imagesCritical" }}</div>
-        <div class="size-h6">CRITICAL</div>
-      </div>
-      <div>
-        <div class="color-highlight size-h3">{{ .JSON.Int "toDo" }}</div>
-        <div class="size-h6">TO DO</div>
+        <div class="{{ if gt (.JSON.Int "cvesCritical") 0 }}color-negative{{ else }}color-positive{{ end }} size-h3">{{ .JSON.Int "cvesCritical" }}</div>
+        <div class="size-h6">CRITICAL CVES</div>
       </div>
     </div>
 ```
@@ -200,9 +200,9 @@ In `glance.yml`:
 
    ```jsx
    <Group justify="space-around">
-     <Stack gap={0} align="center"><Text fw={700} size="xl">{data.summary?.imagesOutdated}</Text><Text size="xs">Images</Text></Stack>
-     <Stack gap={0} align="center"><Text fw={700} size="xl">{data.summary?.chartsOutdated}</Text><Text size="xs">Charts</Text></Stack>
-     <Stack gap={0} align="center"><Text fw={700} size="xl" c={data.summary?.imagesCritical ? "red" : "green"}>{data.summary?.imagesCritical}</Text><Text size="xs">Critical</Text></Stack>
+     <Stack gap={0} align="center"><Text fw={700} size="xl">{data.summary?.imagesOutdated}</Text><Text size="xs">Outdated images</Text></Stack>
+     <Stack gap={0} align="center"><Text fw={700} size="xl">{data.summary?.chartsOutdated}</Text><Text size="xs">Outdated charts</Text></Stack>
+     <Stack gap={0} align="center"><Text fw={700} size="xl" c={data.summary?.cvesCritical ? "red" : "green"}>{data.summary?.cvesCritical}</Text><Text size="xs">Critical CVEs</Text></Stack>
      <Stack gap={0} align="center"><Text fw={700} size="xl">{data.summary?.toDo}</Text><Text size="xs">To do</Text></Stack>
    </Group>
    ```
