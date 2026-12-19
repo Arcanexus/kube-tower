@@ -58,6 +58,19 @@ auth:
       existingSecret: kube-tower-bob
 ```
 
+### API keys
+
+Each [API key](authentication.md#api-keys) has one role, which gives what scripts and dashboards may do
+with it and the clusters they see:
+
+```yaml
+auth:
+  apiKeys:
+    - name: ci
+      role: team-prod                  # readonly, admin or a role of auth.roles
+      existingSecret: kube-tower-ci
+```
+
 A change of role applies to the open sessions at once (see [local accounts](authentication.md#local-accounts)).
 
 ### OIDC groups

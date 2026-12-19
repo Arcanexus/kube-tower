@@ -10,6 +10,7 @@ OpenAPI documentation is served by kube-tower itself on `/api/docs`; the API tab
 | Endpoint | Description |
 | --- | --- |
 | `GET /api/snapshot` | The last scan: images, charts, clusters and their nodes, errors, timestamps |
+| `GET /api/summary` | The counters of the Overview as one flat object (outdated images and charts, number of critical CVEs, to do, clusters, last scan), for [home dashboards](dashboards.md) such as Homepage; `cluster=…` and `running=false` as the filters of the UI |
 | `POST /api/refresh` | Start a scan now (`{"started": false}` if one is already running) |
 | `POST /api/rescan/image?ref=…` | Check an image again (`ref` as in the snapshot, e.g. `docker.io/library/nginx:1.25`): every image with its name is checked (all tags, including the new ones found on the clusters); `versions=false` or `vulnerabilities=false` to skip one part. 202 when started, 409 with a `reason` if a scan is running, 404 if unknown |
 | `POST /api/rescan/chart?cluster=…&namespace=…&app=…&chart=…` | Check one Helm chart and its subcharts again (`namespace` is the Application's namespace) |
@@ -25,11 +26,12 @@ OpenAPI documentation is served by kube-tower itself on `/api/docs`; the API tab
 
 ## Authentication
 
-With the login on (the default), the API needs a session or the Basic auth of a local account: `GET`
+With the login on (the default), the API needs a session, an [API key](authentication.md#api-keys)
+(`X-API-Key: <key>` or `Authorization: Bearer <key>`) or the Basic auth of a local account: `GET`
 for every role, each `POST` and `DELETE` for the roles with its permission (others get a 403 naming
 it, see [RBAC](rbac.md)). A role limited to some clusters only gets those in
 `/api/snapshot` and the other answers. `/healthz`,
-`/readyz` and `/metrics` stay open (see [authentication](authentication.md#api-and-metrics)).
+`/readyz` and `/metrics` stay open, `/api/summary` too with `auth.summaryPublic: true` (see [authentication](authentication.md#api-and-metrics)).
 
 Requests that change something (`POST`, `DELETE`) are refused with a 403 when a browser says they come
 from another site (`Sec-Fetch-Site`, else `Origin` compared with the host, or `X-Forwarded-Host` behind a

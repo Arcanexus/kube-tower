@@ -44,6 +44,7 @@ the CPU and memory each container reserves next to what it really uses.
 | [Resources](resources.md) | CPU and memory recommendations of krr from Prometheus: enabling, Prometheus, permissions |
 | [Scaling](scaling.md) | distributed mode: UI, controller, worker and Trivy pods, Valkey, sizing |
 | [Metrics and Grafana](metrics.md) | Prometheus metrics, PromQL examples, alerts, Grafana dashboard |
+| [Homepage and dashboards](dashboards.md) | a kube-tower widget on Homepage, Dashy, Glance or Homarr, from `GET /api/summary` |
 
 ## Use the UI
 

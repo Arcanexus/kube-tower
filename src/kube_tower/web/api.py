@@ -9,8 +9,9 @@ from dataclasses import asdict
 from fastapi import APIRouter, HTTPException, Request, Response
 
 from kube_tower.administration import unused_node_images
-from kube_tower.models import encode
+from kube_tower.models import Severity, Status, encode
 from kube_tower.web.login import snapshot_of, visible_checks
+from kube_tower.web.summary import summarize, todo
 
 router = APIRouter()
 # Processes without the ui role (controller, worker, trivy) only answer the probes: alive once started.
@@ -65,6 +66,53 @@ async def snapshot(request: Request) -> Response:
     snap = snapshot_of(request)
     body = await asyncio.to_thread(lambda: json.dumps(snap.to_dict(), separators=(",", ":")).encode())
     return Response(body, media_type="application/json")
+
+
+@router.get("/api/summary")
+async def summary(request: Request, cluster: str = "", running: bool = True) -> dict:
+    """The figures of the Overview page as flat counters, for dashboards (the customapi widget of Homepage).
+    `cluster`: only this cluster; `running=false`: also the images no pod runs (the UI's "Running only" off)."""
+    snap = snapshot_of(request)
+    s = summarize(snap, running=running, cluster=cluster)
+    _, to_do = todo(snap, running=running, cluster=cluster)
+    clusters = [c for c in snap.clusters if not cluster or c.name == cluster]
+    v = s.vulnerabilities
+    # Distinct CVEs of the images counted: one CVE found in several images counts once
+    images = [r for r in snap.images if (not running or r.running) and (not cluster or cluster in r.clusters)]
+    found = {
+        (x.id, x.severity)
+        for r in images
+        if r.vulnerabilities and not r.vulnerabilities.message
+        for x in r.vulnerabilities.vulnerabilities
+    }
+    backend = request.app.state.backend
+    return {
+        "clusters": len(clusters),
+        "clustersUnreachable": sum(1 for c in clusters if not c.reachable),
+        "images": s.images_total,
+        "imagesOutdated": s.images[Status.OUTDATED.value],
+        "imagesUpToDate": s.images[Status.UP_TO_DATE.value],
+        "imagesUnknown": s.images[Status.UNKNOWN.value],
+        "imagesError": s.images[Status.ERROR.value],
+        "imagesMinor": s.images_available["minor"],
+        "imagesMajor": s.images_available["major"],
+        "charts": s.charts_total,
+        "chartsOutdated": s.charts[Status.OUTDATED.value],
+        "chartsUpToDate": s.charts[Status.UP_TO_DATE.value],
+        "chartsError": s.charts[Status.ERROR.value],
+        "chartsMinor": s.charts_available["minor"],
+        "chartsMajor": s.charts_available["major"],
+        "imagesScanned": v.scanned,
+        "imagesCritical": v.images_with[Severity.CRITICAL],
+        "imagesHigh": v.images_with[Severity.HIGH],
+        "cvesCritical": sum(1 for _, sev in found if sev == Severity.CRITICAL),
+        "cvesHigh": sum(1 for _, sev in found if sev == Severity.HIGH),
+        "fixableCritical": v.fixable_critical,
+        "endOfLife": v.eosl,
+        "toDo": to_do,
+        "scanning": bool(backend.running),
+        "lastScan": snap.finished_at.isoformat() if snap.finished_at else None,
+    }
 
 
 @router.post("/api/refresh", status_code=202)

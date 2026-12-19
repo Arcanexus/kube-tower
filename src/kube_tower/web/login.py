@@ -137,8 +137,16 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
     from kube_tower.web.ui import templates  # the layout and its assets
 
     settings = auth.settings
+    app.state.auth = auth  # the API tab of the Administration lists the API keys and their state
     if oidc is None and settings.oidc.issuer:
         oidc = OidcClient(settings)
+
+    def api_key_of(request: Request) -> str:
+        """The API key sent with the request: `X-API-Key: <key>` or `Authorization: Bearer <key>`."""
+        if key := request.headers.get("x-api-key", "").strip():
+            return key
+        scheme, _, value = request.headers.get("authorization", "").partition(" ")
+        return value.strip() if scheme.lower() == "bearer" else ""
 
     def user_of(request: Request) -> User | None:
         if (cookie := request.cookies.get(COOKIE)) and (user := auth.from_session(cookie)):
@@ -151,7 +159,8 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         path = request.url.path
         if path.startswith("/api/") or path == "/metrics":
             headers = {} if request.headers.get("HX-Request") else {"WWW-Authenticate": 'Basic realm="kube-tower"'}
-            return JSONResponse({"detail": "login required: a session, or Basic auth of a local user"}, 401, headers)
+            detail = "login required: a session, an API key (X-API-Key or Authorization: Bearer) or Basic auth of a local user"
+            return JSONResponse({"detail": detail}, 401, headers)
         if request.headers.get("HX-Request"):  # polls and panels: the whole page goes to the login
             return Response(status_code=401, headers={"HX-Redirect": "login"})
         target = path.lstrip("/") + (f"?{request.url.query}" if request.url.query else "")
@@ -160,10 +169,21 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
     @app.middleware("http")
     async def authenticate(request: Request, call_next):
         path = request.url.path
-        user = user_of(request)
+        refused = ""
+        if key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
+            user, refused = auth.from_api_key(key)
+        else:
+            user = user_of(request)
         current.set((True, user))
-        if path.startswith(OPEN_PATHS) or (path == "/metrics" and settings.metrics_public):
+        if (
+            path.startswith(OPEN_PATHS)
+            or (path == "/metrics" and settings.metrics_public)
+            or (path == "/api/summary" and settings.summary_public)
+        ):
             return await call_next(request)
+        if refused:
+            log.warning("%s %s from %s refused: %s", request.method, path, _client(request), refused)
+            return JSONResponse({"detail": refused}, status_code=401)
         if user is None:
             return unauthenticated(request)
         needed = required_permissions(request.method, path, request.query_params)

@@ -1028,6 +1028,8 @@ def mount(app: FastAPI) -> None:
                 "settings_yaml": yaml.safe_dump(_camel(dataclasses.asdict(settings)), sort_keys=False),
                 "sections": settings_sections(settings),
             }
+        elif tab == "api" and (auth := getattr(request.app.state, "auth", None)):
+            context = {"api_keys": [(k, k.expires_at(), auth.api_key_state(k)) for k in settings.auth.api_keys]}
         elif tab == "logs":
             context = _log_context(request, level, q, role)
             lines, after = await _log_lines(request, 0, level, q, context["roles"])

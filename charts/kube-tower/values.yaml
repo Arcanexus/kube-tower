@@ -294,6 +294,15 @@ auth:
   #     existingSecret: kube-tower-alice
   #     passwordKey: password
   users: []
+  # API keys for scripts and home dashboards (Homepage...), sent as X-API-Key: <key> or Authorization: Bearer
+  # <key>. The key is in a Secret (rotated without restart), in the format kt_ followed by 32 to 256 letters,
+  # digits, - or _ (echo "kt_$(openssl rand -hex 32)"); expires is optional (see docs/authentication.md):
+  #   - name: homepage
+  #     role: readonly          # readonly, admin or a role of auth.roles
+  #     existingSecret: kube-tower-homepage
+  #     key: apiKey             # key of the Secret holding the API key (default apiKey)
+  #     expires: "2027-06-30"   # last day it works (UTC), or a time "2027-06-30T12:00:00Z"; empty: never
+  apiKeys: []
   # Roles besides readonly and admin: what their users may do besides looking at the pages, among scan,
   # rescan, retry, trivy, connectivity, logs, settings, or * (everything), and the clusters they see
   # (patterns; empty: all). See docs/rbac.md.
@@ -312,6 +321,9 @@ auth:
   existingSecret: ""
   # /metrics stays open for Prometheus; false: it needs the Basic auth of a local user.
   metricsPublic: true
+  # true: /api/summary (the counters of the Overview, for a Homepage widget...) is open without login. false:
+  # it needs a login, an API key for instance. See docs/dashboards.md.
+  summaryPublic: false
   # URL users open kube-tower with (with its sub-path), e.g. https://kube-tower.example.com/: needed by the
   # SSO, the provider sends the users back to <url>auth/callback.
   url: ""

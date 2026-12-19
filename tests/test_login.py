@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import datetime
 import logging
 from unittest.mock import MagicMock
 
@@ -9,7 +10,7 @@ from kubernetes import client
 
 from kube_tower import main as main_module
 from kube_tower.auth import COOKIE, Authenticator, User, ensure_secret
-from kube_tower.config import PERMISSIONS, AuthSettings, LocalUser, RoleSettings, Settings, check_auth, load_settings
+from kube_tower.config import PERMISSIONS, ApiKey, AuthSettings, LocalUser, RoleSettings, Settings, check_auth, load_settings
 from kube_tower.main import create_app, keep_auth_secret
 from kube_tower.web import login as login_module
 from kube_tower.web.login import safe_next
@@ -362,3 +363,97 @@ def test_role_limited_to_clusters(secret_dir, monkeypatch):
     # The admin still sees everything
     c.cookies.clear()
     assert len(c.get("/api/snapshot", auth=("admin", "s3cret")).json()["images"]) == 3
+
+
+def test_summary_needs_a_login_unless_public(secret_dir):
+    c, _ = _client(_settings(secret_dir))
+    assert c.get("/api/summary").status_code == 401
+    assert c.get("/api/summary", auth=("admin", "s3cret")).status_code == 200
+
+    c, _ = _client(_settings(secret_dir, summary_public=True))
+    assert c.get("/api/snapshot").status_code == 401
+    r = c.get("/api/summary")
+    assert r.status_code == 200 and "imagesOutdated" in r.json()
+
+
+def test_api_keys(secret_dir, monkeypatch, caplog):
+    (secret_dir / "homepage.key").write_text("kt_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh\n")
+    monkeypatch.setenv("CI_KEY", "kt_cccccccccccccccccccccccccccccccccccccccc")
+    keys = [
+        ApiKey("homepage", key_file=str(secret_dir / "homepage.key")),
+        ApiKey("ci", "admin", key_env="CI_KEY", expires="2999-12-31"),
+        ApiKey("old", key_env="OLD_KEY", expires="2020-01-01"),
+        ApiKey("unset", key_env="UNSET_KEY"),
+    ]
+    monkeypatch.setenv("OLD_KEY", "kt_oooooooooooooooooooooooooooooooooooooooo")
+    c, scanner = _client(_settings(secret_dir, api_keys=keys))
+    # X-API-Key or Authorization: Bearer, with the role of the key
+    assert c.get("/api/summary", headers={"X-API-Key": "kt_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"}).status_code == 200
+    assert (
+        c.get("/api/snapshot", headers={"Authorization": "Bearer kt_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"}).status_code == 200
+    )
+    r = c.post("/api/refresh", headers={"X-API-Key": "kt_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"})
+    assert r.status_code == 403 and r.json() == {"detail": "permission scan needed"}
+    assert (
+        c.post("/api/refresh", headers={"X-API-Key": "kt_cccccccccccccccccccccccccccccccccccccccc"}).status_code == 202
+        and scanner.triggered == 1
+    )
+    # refused: unknown, expired, an empty key never matches a key not set
+    r = c.get("/api/summary", headers={"X-API-Key": "kt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"})
+    assert r.status_code == 401 and r.json() == {"detail": "invalid API key"}
+    r = c.get("/api/summary", headers={"X-API-Key": "nope"})
+    assert r.status_code == 401 and "expected kt_ followed by 32 to 256" in r.json()["detail"]
+    r = c.get("/api/summary", headers={"X-API-Key": "kt_oooooooooooooooooooooooooooooooooooooooo"})
+    assert r.status_code == 401 and r.json() == {"detail": "API key 'old' expired (expires: 2020-01-01)"}
+    assert "refused: API key 'old' expired" in caplog.text
+    assert c.get("/api/summary", headers={"Authorization": "Bearer "}).status_code == 401
+    # a key rotated in its Secret applies at once
+    (secret_dir / "homepage.key").write_text("kt_nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn")
+    assert c.get("/api/summary", headers={"X-API-Key": "kt_hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh"}).status_code == 401
+    assert c.get("/api/summary", headers={"X-API-Key": "kt_nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"}).status_code == 200
+    # the API tab lists them, never their values
+    _login(c, "admin", "s3cret")
+    page = c.get("/administration?tab=api").text
+    assert "<code>homepage</code>" in page and ">2999-12-31</time>" in page and "Works until 3000-01-01 00:00 UTC" in page
+    assert (
+        page.count("expired</span>") == 1
+        and "key missing" in page
+        and "kt_nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn" not in page
+        and "kt_cccccccccccccccccccccccccccccccccccccccc" not in page
+    )
+
+
+def test_api_key_settings():
+    assert ApiKey("a", key_env="K").expires_at() is None
+    assert ApiKey("a", key_env="K", expires=datetime.date(2027, 6, 30)).expires_at() == datetime.datetime(
+        2027, 7, 1, tzinfo=datetime.UTC
+    )
+    assert ApiKey("a", key_env="K", expires="2027-06-30T12:00:00Z").expires_at().hour == 12
+    with pytest.raises(ValueError, match="set keyFile or keyEnv"):
+        check_auth(AuthSettings(api_keys=[ApiKey("a")]))
+    with pytest.raises(ValueError, match="role must be one of"):
+        check_auth(AuthSettings(api_keys=[ApiKey("a", "root", key_env="K")]))
+    with pytest.raises(ValueError, match="each name once"):
+        check_auth(AuthSettings(api_keys=[ApiKey("a", key_env="K"), ApiKey("a", key_env="L")]))
+    with pytest.raises(ValueError, match="is not a date"):
+        check_auth(AuthSettings(api_keys=[ApiKey("a", key_env="K", expires="next year")]))
+
+
+def test_api_key_renewed_under_a_new_name(secret_dir, monkeypatch):
+    monkeypatch.setenv("K", "kt_ssssssssssssssssssssssssssssssssssssssss")
+    keys = [ApiKey("old", key_env="K", expires="2020-01-01"), ApiKey("new", key_env="K")]
+    user, refused = Authenticator(AuthSettings(enabled=True, secret_dir=str(secret_dir), api_keys=keys)).from_api_key(
+        "kt_ssssssssssssssssssssssssssssssssssssssss"
+    )
+    assert user.name == "new" and user.source == "apikey" and not refused
+
+
+def test_api_key_in_the_wrong_format_never_works(secret_dir, monkeypatch, caplog):
+    monkeypatch.setenv("SHORT", "abc")
+    monkeypatch.setenv("NOPREFIX", "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz")
+    keys = [ApiKey("short", key_env="SHORT"), ApiKey("noprefix", key_env="NOPREFIX")]
+    auth = Authenticator(AuthSettings(enabled=True, secret_dir=str(secret_dir), api_keys=keys))
+    assert auth.from_api_key("abc") == (None, "invalid API key: expected kt_ followed by 32 to 256 letters, digits, - or _")
+    assert auth.from_api_key("kt_" + "z" * 40)[0] is None
+    assert [auth.api_key_state(k) for k in keys] == ["format", "format"]
+    assert caplog.text.count("API key 'short' refused: its value is not in the expected format") == 1

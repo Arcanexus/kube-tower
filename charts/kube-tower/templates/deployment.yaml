@@ -227,6 +227,11 @@ spec:
               mountPath: /etc/kube-tower/users/{{ $i }}
               readOnly: true
             {{- end }}
+            {{- range $i, $k := $.Values.auth.apiKeys }}
+            - name: api-key-{{ $i }}
+              mountPath: /etc/kube-tower/api-keys/{{ $i }}
+              readOnly: true
+            {{- end }}
             {{- end }}
             {{- with $.Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
@@ -291,6 +296,11 @@ spec:
         - name: user-{{ $i }}
           secret:
             secretName: {{ $u.existingSecret }}
+        {{- end }}
+        {{- range $i, $k := $.Values.auth.apiKeys }}
+        - name: api-key-{{ $i }}
+          secret:
+            secretName: {{ $k.existingSecret }}
         {{- end }}
         {{- end }}
         {{- with $.Values.extraVolumes }}
