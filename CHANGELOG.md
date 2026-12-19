@@ -6,24 +6,29 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-19
+
 ### Added
 
 - `GET /api/summary`: the counters of the Overview as one flat JSON object (images and charts to update,
-  minor/patch and major updates, critical and high CVEs, images with critical CVEs, fixable critical CVEs, to do, clusters, last
-  scan), with `cluster` and `running` as the filters of the UI. Behind the login like the rest of the API;
+  minor/patch and major updates, critical and high CVEs, images with critical CVEs, fixable critical CVEs,
+  to do, clusters, last scan), with `cluster` and `running` as the filters of the UI. Behind the login like the rest of the API;
   `auth.summaryPublic: true` opens it.
 - API keys (`auth.apiKeys`): keys for scripts and home dashboards, sent as `X-API-Key` or
   `Authorization: Bearer`, each with a name, a role (permissions and clusters from RBAC) and an optional
   expiration (`expires`: last day or exact time), declared in the values with the key in a Secret (read
   at each request: rotated without restart). Keys have a fixed format, `kt_` followed by 32 to 256
-  letters, digits, `-` or `_` (a prefix secret scanners can look for); a key in another format never works. Unknown and expired keys get a `401` that says why; the API
-  tab of the Administration lists the keys and their state, never their values. New documentation page *Homepage and
-  dashboards*: a kube-tower widget on Homepage (customapi), Dashy, Glance and Homarr.
+  letters, digits, `-` or `_` (a prefix secret scanners can look for); a key in another format never works.
+  Unknown and expired keys get a `401` that says why; the API tab of the Administration lists the keys and
+  their state, never their values.
+- New documentation page *Homepage and dashboards*: a kube-tower widget on Homepage (customapi), Dashy,
+  Glance and Homarr, from `/api/summary` and an API key.
 
 ### Changed
 
-- `opentelemetry-api` 1.45.0 → 1.46.1: 1.46.1 works with fastapi 0.165 again (1.46.0 made every page answer
-  `500`, see 1.3.7). fastapi 0.165.0 → 0.165.2 and uvicorn 0.55.0 → 0.56.0 (patch and minor releases).
+- `opentelemetry-api` 1.45.0 → 1.46.1: 1.46.1 works with fastapi again (1.46.0 made every page answer
+  `500`, see 1.3.7). fastapi 0.165.0 → 0.168.1, uvicorn 0.55.0 → 0.57.0, redis 8.2.0 → 8.2.1, PyYAML
+  6.0.4 → 6.0.5 (minor and patch releases).
 
 ### Fixed
 
