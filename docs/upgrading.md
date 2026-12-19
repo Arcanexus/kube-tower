@@ -20,6 +20,13 @@ Bump `targetRevision` to the new chart version in the Application and sync.
 
 Read the [changelog](../CHANGELOG.md) for every change. What needs a step of yours:
 
+### 1.4.0: API keys and the summary endpoint
+
+- Nothing to change: no new permission, every new setting is off by default.
+- To show kube-tower on Homepage (or Dashy, Glance, Homarr), create an [API key](authentication.md#api-keys)
+  (`auth.apiKeys`, a value `kt_` followed by at least 32 random characters in a Secret) and follow
+  [Homepage and dashboards](dashboards.md).
+
 ### 1.3.0: krr, Flux, Helm releases and deprecated APIs
 
 - On remote clusters, apply [`deploy/remote-cluster-rbac.yaml`](../deploy/remote-cluster-rbac.yaml)
