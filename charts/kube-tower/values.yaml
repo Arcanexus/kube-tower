@@ -113,6 +113,11 @@ redis:
       size: 1Gi
       storageClass: ""          # empty: the default StorageClass
       accessModes: [ReadWriteOnce]
+      # An init container (root, capabilities CHOWN and FOWNER only) giving the volume to the user of the
+      # pods (podSecurityContext.runAsUser) first: for storage that ignores fsGroup, such as NFS
+      # (csi-driver-nfs), where Valkey fails with "Can't open or create append-only dir: Permission denied".
+      volumePermissions:
+        enabled: false
     resources:
       requests:
         cpu: 20m

@@ -153,6 +153,8 @@ In single mode only the controller connects to it; in distributed mode every pod
 Valkey writes its data to an append-only file (`redis.valkey.appendonly`, fsync every second) on its
 volume: an `emptyDir` by default, which survives a restart of the container but not a new pod (node
 drained or lost, upgrade); with `redis.valkey.persistence.enabled` a PersistentVolumeClaim keeps it.
+On storage that ignores `fsGroup`, such as NFS, also set `redis.valkey.persistence.volumePermissions.enabled`:
+an init container gives the volume to the user of the pods first.
 
 After an outage the controller does not start over with an empty inventory: when it takes the Lease
 again it gives Valkey six tries (about 2 minutes) to answer, then keeps the inventory it has in memory

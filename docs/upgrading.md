@@ -32,6 +32,7 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set
   `redis.valkey.persistence.enabled: true` (and `size`, `storageClass`) to keep the inventory on a
   PersistentVolumeClaim when the Valkey pod is replaced; its Deployment then uses the `Recreate` strategy.
+  On NFS, also set `redis.valkey.persistence.volumePermissions.enabled: true`.
 
 ### 1.4.0: API keys and the summary endpoint
 

@@ -18,6 +18,7 @@ The full list with comments is the chart's
 | `redis.valkey.enabled` | `false` | A Valkey Deployment through which the pods of the distributed mode talk, also keeping a copy of the inventory, see [scaling](scaling.md#redis--valkey). Distributed mode: this or `redis.url` is required |
 | `redis.valkey.appendonly` | `true` | Valkey writes its data to an append-only file (fsync every second) in its volume, read back when it restarts |
 | `redis.valkey.persistence.enabled` | `false` | A PersistentVolumeClaim for that volume (else an `emptyDir`: a new Valkey pod starts empty, the controller writes its copy again); the Deployment then uses the `Recreate` strategy |
+| `redis.valkey.persistence.volumePermissions.enabled` | `false` | An init container (root, capabilities `CHOWN` and `FOWNER` only) that gives the volume to `podSecurityContext.runAsUser` before Valkey starts: for storage ignoring `fsGroup`, such as NFS (`Can't open or create append-only dir … Permission denied`) |
 | `redis.valkey.persistence.existingClaim` / `.size` / `.storageClass` / `.accessModes` | `""` / `1Gi` / `""` (default class) / `[ReadWriteOnce]` | An existing claim, or the one the chart creates (kept on uninstall, `helm.sh/resource-policy: keep`) |
 | `redis.valkey.image` / `.port` / `.resources` | `docker.io/valkey/valkey:9.2.2` / `6379` / 20m CPU, 64Mi | Valkey settings |
 | `redis.url` | `""` | An existing Redis / Valkey instead (`redis://` or `rediss://`) |
