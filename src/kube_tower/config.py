@@ -466,6 +466,24 @@ class AuthSettings:
 
 
 @dataclass
+class NotificationTarget:
+    """Where the messages go (notify.py). The token is read from a file (mounted Secret) at each send."""
+
+    name: str = ""
+    type: str = "ntfy"  # the only one so far
+    url: str = ""  # the server, e.g. https://ntfy.sh
+    topic: str = ""
+    token_file: str = ""  # access token; empty: none
+
+
+@dataclass
+class NotificationsSettings:
+    # URL users open kube-tower with, opened by a tap on the message; empty: no link.
+    url: str = ""
+    targets: list[NotificationTarget] = field(default_factory=list)
+
+
+@dataclass
 class Settings:
     roles: list[str] = field(default_factory=lambda: ["all"])
     refresh_interval: int = 6 * 3600
@@ -482,6 +500,7 @@ class Settings:
     internal: InternalSettings = field(default_factory=InternalSettings)
     redis: RedisSettings = field(default_factory=RedisSettings)
     auth: AuthSettings = field(default_factory=AuthSettings)
+    notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
 
     @property
     def distributed(self) -> bool:
@@ -538,6 +557,7 @@ def load_settings(path: str | None = None) -> Settings:
     check_release_age(settings.images.release_age_days)
     check_internal(settings)
     check_auth(settings.auth)
+    check_notifications(settings.notifications)
     return settings
 
 
@@ -564,6 +584,21 @@ def check_internal(settings: Settings) -> None:
             f"roles {', '.join(settings.roles)}: the processes talk through Valkey or Redis, set redis.url"
             " (or $KUBE_TOWER_REDIS_URL)"
         )
+
+
+def check_notifications(notifications: NotificationsSettings) -> None:
+    """Each target has a name of its own, a server and a topic. The errors show no URL: it may hold a password."""
+    names = [t.name for t in notifications.targets]
+    if not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
+        raise ValueError("notifications.targets: give each target a name, and each name once")
+    for target in notifications.targets:
+        key = f"notifications.targets {target.name!r}"
+        if target.type != "ntfy":
+            raise ValueError(f"{key}: type {target.type!r}, expected ntfy")
+        if not re.fullmatch(r"https?://[^/\s@]+/?", str(target.url)):
+            raise ValueError(f"{key}: url must be the address of the ntfy server, such as https://ntfy.sh, without the topic")
+        if not re.fullmatch(r"[-_A-Za-z0-9]{1,64}", str(target.topic)):
+            raise ValueError(f"{key}: topic must be 1 to 64 letters, digits, - or _")
 
 
 def check_auth(auth: AuthSettings) -> None:
