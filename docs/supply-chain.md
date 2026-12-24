@@ -9,7 +9,7 @@ transparency log. Each image also carries its **SBOM** (the list of its packages
 ## Verify an image
 
 ```sh
-cosign verify ghcr.io/arcanexus/kube-tower:1.5.0 \
+cosign verify ghcr.io/arcanexus/kube-tower:1.5.1 \
   --certificate-identity-regexp '^https://github.com/Arcanexus/kube-tower/\.github/workflows/docker-publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -20,7 +20,7 @@ means the image was not built by this repository's workflow: do not run it.
 The chart:
 
 ```sh
-cosign verify ghcr.io/arcanexus/charts/kube-tower:1.5.0 \
+cosign verify ghcr.io/arcanexus/charts/kube-tower:1.5.1 \
   --certificate-identity-regexp '^https://github.com/Arcanexus/kube-tower/\.github/workflows/helm-publish\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -33,13 +33,13 @@ same subject and issuer, or the Sigstore policy-controller.
 
 Three ways to read it:
 
-- **SPDX file of the release**: `kube-tower-v1.5.0.spdx.json` is attached to each
+- **SPDX file of the release**: `kube-tower-v1.5.1.spdx.json` is attached to each
   [GitHub Release](https://github.com/Arcanexus/kube-tower/releases) (also in the artifacts of the
   *Docker Build* run, for the `main` branch).
 - **cosign attestation** on the image, signed like the image:
 
   ```sh
-  cosign verify-attestation --type spdxjson ghcr.io/arcanexus/kube-tower:1.5.0 \
+  cosign verify-attestation --type spdxjson ghcr.io/arcanexus/kube-tower:1.5.1 \
     --certificate-identity-regexp '^https://github.com/Arcanexus/kube-tower/\.github/workflows/docker-publish\.yml@refs/tags/v' \
     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
     | jq -r .payload | base64 -d | jq .predicate
@@ -48,11 +48,11 @@ Three ways to read it:
 - **BuildKit attestations**, one SBOM and one provenance per platform (amd64, arm64, arm/v7):
 
   ```sh
-  docker buildx imagetools inspect ghcr.io/arcanexus/kube-tower:1.5.0 --format '{{ json .SBOM }}'
-  docker buildx imagetools inspect ghcr.io/arcanexus/kube-tower:1.5.0 --format '{{ json .Provenance }}'
+  docker buildx imagetools inspect ghcr.io/arcanexus/kube-tower:1.5.1 --format '{{ json .SBOM }}'
+  docker buildx imagetools inspect ghcr.io/arcanexus/kube-tower:1.5.1 --format '{{ json .Provenance }}'
   ```
 
-Scanners read the SBOM directly: `trivy sbom kube-tower-v1.5.0.spdx.json`, `grype sbom:kube-tower-v1.5.0.spdx.json`.
+Scanners read the SBOM directly: `trivy sbom kube-tower-v1.5.1.spdx.json`, `grype sbom:kube-tower-v1.5.1.spdx.json`.
 
 Images and charts published before 1.5.0 are not signed and have no SBOM.
 
