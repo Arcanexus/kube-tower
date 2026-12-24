@@ -111,6 +111,39 @@ labels its pod, selected by the controller Service */ -}}
 {{- end }}
 {{- $_ := set $config "auth" $auth }}
 {{- end }}
+{{- /* Notifications: the tokens are mounted from their Secrets, only their file paths go in the config */ -}}
+{{- $notifications := deepCopy ($config.notifications | default dict) }}
+{{- with .Values.notifications }}
+{{- range $key := list "events" "maxLines" "url" }}
+{{- if hasKey $.Values.notifications $key }}
+{{- $_ := set $notifications $key (index $.Values.notifications $key) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- with include "kube-tower.notificationTargets" . | fromJsonArray }}
+{{- $targets := list }}
+{{- range $i, $t := . }}
+{{- range $key := keys $t }}
+{{- if not (has $key (list "name" "url" "topic" "existingSecret" "tokenKey")) }}
+{{- fail (printf "notifications.targets[%d]: unknown key %s (a token goes in existingSecret, with tokenKey)" $i $key) }}
+{{- end }}
+{{- end }}
+{{- $target := dict "name" (required (printf "notifications.targets[%d].name is required" $i) $t.name) "url" (required (printf "notifications.targets[%d].url is required (the ntfy server, such as https://ntfy.sh)" $i) $t.url) }}
+{{- /* a number of YAML is a float here: written as an integer */ -}}
+{{- $topic := required (printf "notifications.targets[%d].topic is required" $i) $t.topic }}
+{{- $_ := set $target "topic" (ternary $topic (printf "%d" (int64 $topic)) (kindIs "string" $topic)) }}
+{{- if $t.existingSecret }}
+{{- $_ := set $target "tokenFile" (printf "/etc/kube-tower/notifications/%d/%s" $i ($t.tokenKey | default "token")) }}
+{{- else if $t.tokenKey }}
+{{- fail (printf "notifications.targets[%d].tokenKey needs existingSecret, the Secret holding the token" $i) }}
+{{- end }}
+{{- $targets = append $targets $target }}
+{{- end }}
+{{- $_ := set $notifications "targets" $targets }}
+{{- end }}
+{{- if $notifications }}
+{{- $_ := set $config "notifications" $notifications }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:

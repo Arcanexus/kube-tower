@@ -42,6 +42,16 @@ spec:
         - port: {{ .Values.trivy.server.port }}
           protocol: TCP
     {{- end }}
+    {{- if (.Values.ntfy).enabled }}
+    # The ntfy of the chart
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "kube-tower.ntfySelectorLabels" . | nindent 14 }}
+      ports:
+        - port: 8080
+          protocol: TCP
+    {{- end }}
     {{- if .Values.krr.enabled }}
     - to:
         - podSelector:
