@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-24
+
 ### Added
 
 - Muting (`mutes`, Helm values `config.mutes`): accept an update or a vulnerability for now with a rule: an
