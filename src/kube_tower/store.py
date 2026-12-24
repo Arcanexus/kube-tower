@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import threading
 import time
 import zlib
@@ -12,6 +11,7 @@ from typing import Any, Protocol
 
 import redis
 
+from kube_tower.bus import inflate, password_options
 from kube_tower.config import Settings
 from kube_tower.models import Snapshot
 
@@ -101,7 +101,7 @@ class RedisSnapshotStore:
             log.info("no snapshot in Redis at %s yet: starting with an empty one", self.key)
             return Snapshot()
         try:
-            snapshot = Snapshot.from_dict(json.loads(zlib.decompress(raw)))
+            snapshot = Snapshot.from_dict(json.loads(inflate(raw)))
         except Exception as exc:  # noqa: BLE001 - e.g. written by another version of kube-tower
             log.warning("cannot decode the snapshot read from Redis at %s (%s): starting with an empty one", self.key, exc)
             return Snapshot()
@@ -158,7 +158,5 @@ class RedisSnapshotStore:
 
 def redis_store(settings: Settings) -> RedisSnapshotStore:
     """The store of settings.redis (redis.url set)."""
-    options: dict[str, Any] = {"socket_timeout": 10, "socket_connect_timeout": 10}
-    if password := os.environ.get(settings.redis.password_env):
-        options["password"] = password  # a password in the URL wins
+    options: dict[str, Any] = {"socket_timeout": 10, "socket_connect_timeout": 10, **password_options(settings)}
     return RedisSnapshotStore(redis.Redis.from_url(settings.redis.url, **options), settings.redis.key)

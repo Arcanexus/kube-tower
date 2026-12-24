@@ -215,6 +215,40 @@ subjects:
     name: {{ include "kube-tower.serviceAccountName" . }}
     namespace: {{ .Release.Namespace }}
 {{- end }}
+{{- with include "kube-tower.redisGeneratedSecret" . }}
+---
+# Valkey of the chart without a password given: the controller creates the Secret of a random one
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "kube-tower.fullname" $ }}-redis
+  labels:
+    {{- include "kube-tower.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: [{{ . | quote }}]
+    verbs: ["get"]
+  # `create` cannot be limited to a name: kube-tower only creates this Secret
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "kube-tower.fullname" $ }}-redis
+  labels:
+    {{- include "kube-tower.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "kube-tower.fullname" $ }}-redis
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "kube-tower.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
 {{- if include "kube-tower.distributed" . }}
 ---
 # Election of the active controller (distributed mode): the Lease of the controllers

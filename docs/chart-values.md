@@ -20,6 +20,8 @@ The full list with comments is the chart's
 | `redis.valkey.persistence.enabled` | `false` | A PersistentVolumeClaim for that volume (else an `emptyDir`: a new Valkey pod starts empty, the controller writes its copy again); the Deployment then uses the `Recreate` strategy |
 | `redis.valkey.persistence.volumePermissions.enabled` | `false` | An init container (root, capabilities `CHOWN` and `FOWNER` only) that gives the volume to `podSecurityContext.runAsUser` before Valkey starts: for storage ignoring `fsGroup`, such as NFS (`Can't open or create append-only dir … Permission denied`) |
 | `redis.valkey.persistence.existingClaim` / `.size` / `.storageClass` / `.accessModes` | `""` / `1Gi` / `""` (default class) / `[ReadWriteOnce]` | An existing claim, or the one the chart creates (kept on uninstall, `helm.sh/resource-policy: keep`) |
+| `redis.valkey.generatePassword` | `true` | No password given (`redis.existingSecret`, `redis.password`): the controller creates the Secret `<release>-redis` with a random password (Role `get` on it and `create` on Secrets), read by Valkey and every kube-tower pod |
+| `redis.valkey.networkPolicy` | `true` | A NetworkPolicy letting only the kube-tower pods reach Valkey, even with `networkPolicy.enabled` off |
 | `redis.valkey.image` / `.port` / `.resources` | `docker.io/valkey/valkey:9.2.2` / `6379` / 20m CPU, 64Mi | Valkey settings |
 | `redis.url` | `""` | An existing Redis / Valkey instead (`redis://` or `rediss://`) |
 | `redis.existingSecret` / `.passwordKey` / `.password` | `""` / `password` / `""` | Optional Redis password, also set on the chart's Valkey |

@@ -35,7 +35,8 @@ mode: distributed
 redis:
   valkey:
     enabled: true
-  password: <a password>    # or existingSecret: the tasks carry registry credentials
+  # Optional: without one, the controller creates the Secret <release>-redis with a random password
+  # existingSecret: kube-tower-redis   # or password: <a password>
 ```
 
 This renders four Deployments, `<release>-controller`, `-ui`, `-worker` and `-trivy`:
@@ -101,8 +102,10 @@ The scans are split in batches of `config.internal.batchSize` images or charts (
 worker and trivy pods. A task that is not answered within `config.internal.taskTimeout` (30m) is given
 to another pod, e.g. when a worker was stopped in the middle of it, three times at most.
 
-With `networkPolicy.enabled`, the kube-tower pods reach Valkey, which accepts the kube-tower pods only
-(see [network policies](network.md#distributed-mode)).
+Valkey always has a password: the one given (`redis.existingSecret`, `redis.password`), else a random one
+in the Secret `<release>-redis`, created by the controller when it is missing (Valkey waits for
+it). A NetworkPolicy lets only the kube-tower pods reach Valkey (`redis.valkey.networkPolicy`, on even
+without `networkPolicy.enabled`, see [network policies](network.md#distributed-mode)).
 
 ### Sizing
 
@@ -199,7 +202,8 @@ run apart:
   change, the last version only) and reads it back when it becomes the active controller: a restarted
   controller, or a standby taking over, shows the last inventory at once and waits for the rest of
   `refreshInterval` before scanning. A scan in progress is not kept: it starts again. The tasks carry
-  the registry credentials of image pull secrets: protect Redis with a password (`passwordEnv`).
+  the registry credentials of image pull secrets: protect Redis with a password (`passwordEnv`, or
+  `passwordFile`, re-read at each new connection).
 
 Every process but the active controller writes every 5 seconds a key that expires in Valkey (standby
 controllers included), and every process ships its log lines there: the Pods tab of the Administration

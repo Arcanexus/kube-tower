@@ -56,6 +56,12 @@ With `auth.enabled` (the default), a Role gives `get` on the auth Secret `<relea
 `auth.existingSecret` is set, `create` on Secrets: the controller creates that Secret with random values
 at its first start (see [authentication](authentication.md#the-admin-account)).
 
+## Valkey password
+
+With the chart's Valkey and no password given (`redis.valkey.generatePassword`, the default), a Role gives
+`get` on the Secret `<release>-redis` and `create` on Secrets: the controller creates that
+Secret with a random password at its first start (see [scaling](scaling.md#redis--valkey)).
+
 ## Trivy Operator reports
 
 kube-tower needs `get` and `list` on the report CRDs, for the vulnerabilities and the
