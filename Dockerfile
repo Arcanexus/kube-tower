@@ -44,7 +44,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/app/src
 
-# uvicorn trusts X-Forwarded-Proto/For from the ingress controller (TLS terminated upstream)
+# uvicorn trusts X-Forwarded-Proto/For from the ingress controller (TLS terminated upstream). The chart sets
+# it from proxy.forwardedAllowIps: the addresses of the ingress controller pods (a CIDR) rather than anyone.
 ENV FORWARDED_ALLOW_IPS=*
 
 # Unprivileged user, matches runAsUser in the Helm chart. pip is not used at run time: removed with

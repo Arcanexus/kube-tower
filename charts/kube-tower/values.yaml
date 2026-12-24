@@ -457,6 +457,12 @@ ingress:
           pathType: Prefix
   tls: []
 
+# Who may set X-Forwarded-Proto and X-Forwarded-For (the https scheme of the secure cookies and of the SSO
+# redirect, the client address of the logs): comma-separated addresses or CIDRs of the ingress controller
+# pods, e.g. 10.42.0.0/16 (the pod CIDR). "*": any client, including a pod that bypasses the ingress.
+proxy:
+  forwardedAllowIps: "*"
+
 serviceMonitor:
   # Requires the Prometheus operator CRDs. See docs/metrics.md for the exported metrics.
   enabled: false

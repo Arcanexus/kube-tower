@@ -1045,3 +1045,19 @@ def test_ntfy_server(tmp_path):
 )
 def test_ntfy_server_errors(tmp_path, change, message):
     assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})
+
+
+def test_forwarded_allow_ips(tmp_path):
+    def allowed(values):
+        docs = render(tmp_path, values)
+        return {
+            name: env(d["spec"]).get("FORWARDED_ALLOW_IPS")
+            for (kind, name), d in docs.items()
+            if kind == "Deployment" and d["spec"]["template"]["spec"]["containers"][0]["name"] == "kube-tower"
+        }
+
+    assert allowed({}) == {"kt-kube-tower": "*"}
+    assert allowed({"proxy": {"forwardedAllowIps": "10.42.0.0/16"}}) == {"kt-kube-tower": "10.42.0.0/16"}
+    distributed = allowed({**DISTRIBUTED, "proxy": {"forwardedAllowIps": "10.42.0.0/16"}})
+    assert distributed["kt-kube-tower-ui"] == "10.42.0.0/16"
+    assert distributed["kt-kube-tower-controller"] is None  # no ingress traffic: the image default

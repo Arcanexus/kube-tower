@@ -56,6 +56,7 @@ The full list with comments is the chart's
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / `""` / `{}` | ServiceAccount |
 | `service.type` / `service.port` | `ClusterIP` / `80` | Service |
 | `ingress.*` | disabled | Standard ingress settings |
+| `proxy.forwardedAllowIps` | `*` | Addresses or CIDRs (comma-separated) allowed to set `X-Forwarded-Proto` / `X-Forwarded-For`: the ingress controller pods, e.g. the pod CIDR, see [network](network.md#behind-an-ingress) |
 | `serviceMonitor.enabled` / `.interval` / `.scrapeTimeout` | `false` / `5m` / `""` | Prometheus operator ServiceMonitor (`honorLabels: true`) |
 | `serviceMonitor.labels` / `.metricRelabelings` | `{}` / `[]` | Extra labels (e.g. `release: kube-prometheus-stack`) and relabelings |
 | `grafanaDashboard.enabled` | `false` | ConfigMap holding the [Grafana dashboard](metrics.md#grafana-dashboard) |

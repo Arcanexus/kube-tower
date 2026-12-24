@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- `proxy.forwardedAllowIps` (Helm value, `FORWARDED_ALLOW_IPS` of the ui pods): who may set `X-Forwarded-Proto`
+  and `X-Forwarded-For`, `*` by default; set it to the pod CIDR. The address of a failed login in the logs
+  is the one uvicorn trusts: it was the first entry of `X-Forwarded-For`, written by the client.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

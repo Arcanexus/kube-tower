@@ -457,3 +457,9 @@ def test_api_key_in_the_wrong_format_never_works(secret_dir, monkeypatch, caplog
     assert auth.from_api_key("kt_" + "z" * 40)[0] is None
     assert [auth.api_key_state(k) for k in keys] == ["format", "format"]
     assert caplog.text.count("API key 'short' refused: its value is not in the expected format") == 1
+
+
+def test_client_address_not_taken_from_a_forged_header(secret_dir, caplog):
+    c, _ = _client(_settings(secret_dir))
+    c.post("/login", data={"username": "admin", "password": "wrong"}, headers={"X-Forwarded-For": "6.6.6.6"})
+    assert "failed login for 'admin' from testclient" in caplog.text and "6.6.6.6" not in caplog.text

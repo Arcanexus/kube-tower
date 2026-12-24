@@ -27,6 +27,9 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
+- Set `proxy.forwardedAllowIps` to the pod CIDR (or the addresses of the ingress controller) so that only
+  the ingress may set `X-Forwarded-Proto` and `X-Forwarded-For`. The default stays `*`. The address of a
+  failed login in the logs is now the one uvicorn trusts, no longer the first entry of `X-Forwarded-For`.
 - From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
   [verify them](supply-chain.md) before deploying, or in an admission policy.
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set

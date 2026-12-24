@@ -296,7 +296,8 @@ signed with `session.key`: nothing is stored on the server, so any ui pod serves
 the bottom of the sidebar.
 
 A wrong password is answered after one second, and logged with the name tried and the address of
-the client (`X-Forwarded-For` behind an ingress).
+the client (from `X-Forwarded-For` when the ingress controller is trusted, see
+[network](network.md#behind-an-ingress)).
 
 ## API and metrics
 
