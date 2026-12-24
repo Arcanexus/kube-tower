@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- With mute rules, every page, panel, poll and `/api/summary` applied the rules to the whole inventory
+  again, holding the process meanwhile (about 0.3 s per request with 400 images of 150 vulnerabilities
+  and 30 rules). The muted inventory is now computed once per change of the inventory or of the active
+  rules, for the pages, the metrics and the *Muted updates and vulnerabilities* card.
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
   or reaches no cluster, is now tried again after 1, 5, 15 then every 30 minutes (at most
   `refreshInterval`) instead of after `refreshInterval`; a controller taking its Lease back gives Valkey
