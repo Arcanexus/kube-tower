@@ -46,7 +46,8 @@ All notable changes to this project are documented here. The format follows
 - Helm chart: the Valkey of the chart had no persistence at all. It now writes an append-only file
   (`redis.valkey.appendonly`, default on) and `redis.valkey.persistence` (`enabled`, `existingClaim`,
   `size`, `storageClass`, `accessModes`) puts it on a PersistentVolumeClaim, so a new Valkey pod keeps the
-  inventory.
+  inventory. `redis.valkey.persistence.volumePermissions.enabled` adds an init container giving the volume
+  to the user of the pods, for storage that ignores `fsGroup` such as NFS.
 
 ## [1.4.0] - 2026-12-19
 

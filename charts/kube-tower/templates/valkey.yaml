@@ -32,6 +32,30 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if and $valkey.persistence.enabled $valkey.persistence.volumePermissions.enabled }}
+      initContainers:
+        # Volumes that ignore fsGroup (NFS): give /data to the user of Valkey before it starts
+        - name: volume-permissions
+          image: "{{ $valkey.image.repository }}:{{ $valkey.image.tag }}"
+          imagePullPolicy: {{ $valkey.image.pullPolicy }}
+          {{- $user := .Values.podSecurityContext.runAsUser | default 10001 }}
+          {{- $group := .Values.podSecurityContext.runAsGroup | default $user }}
+          command: ["sh", "-c", "chown -R {{ $user }}:{{ $group }} /data && chmod u+rwx /data"]
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+            runAsNonRoot: false
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+              add: ["CHOWN", "FOWNER"]
+          resources:
+            {{- toYaml $valkey.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      {{- end }}
       containers:
         - name: valkey
           image: "{{ $valkey.image.repository }}:{{ $valkey.image.tag }}"

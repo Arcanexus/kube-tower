@@ -653,6 +653,15 @@ def test_valkey_persistence(tmp_path):
     assert claim["spec"]["storageClassName"] == "nfs" and claim["spec"]["resources"]["requests"]["storage"] == "2Gi"
     assert claim["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
 
+    assert "initContainers" not in deploy["template"]["spec"]
+
+    persistence = {"enabled": True, "storageClass": "nfs", "volumePermissions": {"enabled": True}}
+    docs = render(tmp_path, {"redis": {"valkey": {"enabled": True, "persistence": persistence}}})
+    init = docs[("Deployment", "kt-kube-tower-valkey")]["spec"]["template"]["spec"]["initContainers"][0]
+    assert init["command"][-1] == "chown -R 10001:10001 /data && chmod u+rwx /data"
+    assert init["securityContext"]["runAsUser"] == 0 and init["securityContext"]["capabilities"]["add"] == ["CHOWN", "FOWNER"]
+    assert init["volumeMounts"] == [{"name": "data", "mountPath": "/data"}]
+
     persistence = {"enabled": True, "existingClaim": "valkey-data"}
     docs = render(tmp_path, {"redis": {"valkey": {"enabled": True, "appendonly": False, "persistence": persistence}}})
     spec = docs[("Deployment", "kt-kube-tower-valkey")]["spec"]["template"]["spec"]
