@@ -36,6 +36,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- CI: every GitHub Action pinned by commit SHA (the version in a comment, updated by Dependabot): a moved tag of a third-party action can no
+  longer run other code with the rights to publish and sign the image.
 - Security headers on every answer: `Content-Security-Policy` (`frame-ancestors 'none'; base-uri 'self';
   object-src 'none'`), `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
   and `Strict-Transport-Security` in https. Another site could show kube-tower in a frame and get a click on a
