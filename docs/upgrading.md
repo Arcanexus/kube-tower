@@ -22,7 +22,7 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 
 ### 1.5.0: muting, notifications, signed images
 
-- Nothing to change: no new permission, notifications and mutes are off until you configure them.
+- Notifications and mutes are off until you configure them. The security fixes below change some defaults: read them before upgrading.
 - [Mute](muting.md) the updates and vulnerabilities you accept for now with `config.mutes`.
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
