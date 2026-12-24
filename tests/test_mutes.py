@@ -5,7 +5,6 @@ from datetime import UTC, datetime, timedelta
 import pytest
 import yaml
 from fastapi.testclient import TestClient
-from tests.test_web import FakeScanner
 
 from kube_tower.config import MuteRule, Settings, load_settings
 from kube_tower.main import create_app
@@ -23,6 +22,7 @@ from kube_tower.models import (
 )
 from kube_tower.mutes import image_update_versions, is_muted, mute_snapshot, rule_usage
 from kube_tower.web.summary import summarize
+from test_web import FakeScanner
 
 
 def _image(tag="7.2", latest="8.0", minor="7.4", status=Status.OUTDATED, vulns=()):
