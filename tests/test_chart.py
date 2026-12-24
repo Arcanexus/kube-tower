@@ -1074,6 +1074,8 @@ def test_krr_service_proxy(tmp_path):
     assert _proxy_rules(with_prometheus({"clusters": ["prod-*"], "url": url})) != []  # not this cluster
     # The first entry matching the cluster wins: found in the cluster, then a url for the others
     assert _proxy_rules(with_prometheus({"clusters": ["in-cluster"]}, {"url": url})) != []
+
+
 def test_valkey_password_generated_by_the_controller(tmp_path):
     """The chart's Valkey with no password given: the controller creates the Secret of a random one, Valkey
     waits for it, every kube-tower pod reads it from a mounted file."""
