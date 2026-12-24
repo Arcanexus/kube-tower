@@ -7,6 +7,7 @@ are mounted from Kubernetes Secrets as files or env vars and referenced here.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import re
 from dataclasses import dataclass, field, fields, is_dataclass
@@ -275,6 +276,35 @@ class GitSettings:
     # GitHub App installation token refreshed by External Secrets) is used without a restart. Wins over
     # token_env when set.
     token_file: str = ""
+    # Hosts (keys of raw_url_templates) the token above is sent to; empty: every host, a GitHub token then
+    # also goes to gitlab.com. Set it to the host the token is for.
+    token_hosts: list[str] = field(default_factory=list)
+    # A token of its own for some hosts: {host: file holding the token}, re-read at each request, wins over
+    # the token above for its host.
+    token_files: dict[str, str] = field(default_factory=dict)
+
+    def token_for(self, host: str) -> str:
+        """The token sent to a git host: its own, else the shared one when the host may get it, else none."""
+        if host in self.token_files:
+            return _read_token(self.token_files[host])
+        if self.token_hosts and host not in self.token_hosts:
+            return ""
+        if self.token_file:
+            return _read_token(self.token_file)
+        return os.environ.get(self.token_env, "")
+
+    def shared_token_everywhere(self) -> bool:
+        """A shared token goes to more than one host without token_hosts saying which."""
+        has_token = bool(self.token_file or os.environ.get(self.token_env))
+        return has_token and not self.token_hosts and len(set(self.raw_url_templates) - set(self.token_files)) > 1
+
+
+def _read_token(path: str) -> str:
+    try:
+        return Path(path).read_text().strip()
+    except OSError as exc:
+        logging.getLogger(__name__).warning("git token not readable from %s: %s", path, exc)
+        return ""
 
 
 # What one kube-tower process runs: any combination of the roles, `all` meaning every role (UI, API,
@@ -634,6 +664,11 @@ def load_settings(path: str | None = None) -> Settings:
         settings.notifications.url = settings.auth.url
     check_notifications(settings.notifications)
     check_mutes(settings.mutes)
+    if settings.git.shared_token_everywhere():
+        hosts = ", ".join(sorted(set(settings.git.raw_url_templates) - set(settings.git.token_files)))
+        logging.getLogger(__name__).warning(
+            "the git token is sent to every git host (%s): set git.tokenHosts to the host it is for", hosts
+        )
     return settings
 
 

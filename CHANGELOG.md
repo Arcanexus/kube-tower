@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Git token per host: `git.tokenHosts` (setting `git.tokenHosts`) says which hosts get the git token, and
+  `git.hosts` (setting `git.tokenFiles`) gives a host a token of its own from an existing Secret. The one git
+  token was sent to every host of `git.rawUrlTemplates`, so a GitHub token also went to gitlab.com. Without
+  `tokenHosts` it still is, with a warning at startup.
 - CI: every GitHub Action pinned by commit SHA (the version in a comment, updated by Dependabot): a moved tag of a third-party action can no
   longer run other code with the rights to publish and sign the image.
 - Security headers on every answer: `Content-Security-Policy` (`frame-ancestors 'none'; base-uri 'self';

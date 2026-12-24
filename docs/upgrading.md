@@ -27,6 +27,9 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
+- With a git token (`git.existingSecret` or `git.token`), set `git.tokenHosts` to the host it is for
+  (`[github.com]`): without it the token still goes to every host of `config.git.rawUrlTemplates`, gitlab.com
+  included, and kube-tower logs a warning at startup. A token for another host goes in `git.hosts`.
 - kube-tower now forbids being shown in a frame (`X-Frame-Options: DENY`, CSP `frame-ancestors 'none'`). If
   a dashboard shows it in an iframe, list the dashboard's origin in `config.frameAncestors`.
 - `/metrics` moves to a port of its own on the controller, `metrics` (`9090`, `metrics.port`), without

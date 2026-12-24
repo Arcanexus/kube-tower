@@ -36,6 +36,8 @@ The full list with comments is the chart's
 | `config.registries.useImagePullSecrets` | `false` | Reuse the image pull secrets of the workloads (adds `get` on secrets to the ClusterRole), see [registries](registries.md#reusing-the-image-pull-secrets) |
 | `git.existingSecret` / `git.secretKey` | `""` / `token` | Existing Secret with a token for private git repositories holding charts or Helm value files (`$values/...`). Mounted as a file re-read at each request: a short-lived token rotated in the Secret (e.g. a GitHub App installation token from the External Secrets `GithubAccessToken` generator) is used without a restart |
 | `git.token` | `""` | The same token inline, the chart creates the Secret |
+| `git.tokenHosts` | `[]` | Hosts (keys of `config.git.rawUrlTemplates`) this token is sent to, e.g. `[github.com]`. Empty: every host, a GitHub token then also goes to gitlab.com (kube-tower logs a warning) |
+| `git.hosts` | `[]` | A token of its own per git host: `host`, `existingSecret`, `secretKey` (`token`); wins over `git.existingSecret` for its host |
 | `auth.enabled` | `true` | Login on the UI and the API, see [authentication](authentication.md) |
 | `auth.admin` / `.users` / `.anonymousRole` | `true` / `[]` / `""` | Built-in `admin` account, local accounts (`name`, `role`, `existingSecret`, `passwordKey`), role of the visitors not logged in |
 | `auth.roles` | `{}` | Roles besides `readonly` and `admin`: `{name: {permissions: [...], clusters: [...]}}`, see [RBAC](rbac.md) |

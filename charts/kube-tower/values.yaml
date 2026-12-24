@@ -307,6 +307,14 @@ git:
   secretKey: token
   # ...or the token itself, the chart then creates the Secret.
   token: ""
+  # Hosts (keys of config.git.rawUrlTemplates) this token is sent to, e.g. [github.com]. Empty: every host,
+  # a GitHub token then also goes to gitlab.com (kube-tower logs a warning).
+  tokenHosts: []
+  # A token of its own per host, from an existing Secret; wins over the token above for its host.
+  hosts: []
+  #  - host: gitlab.com
+  #    existingSecret: kube-tower-gitlab
+  #    secretKey: token
 
 # Messages on ntfy after a scan, with what is new since the scan before (docs/notifications.md).
 notifications:
