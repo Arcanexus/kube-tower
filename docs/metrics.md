@@ -12,6 +12,11 @@ A series disappears as soon as the image, chart or cluster is no longer found.
 
 ## Scraping
 
+The controller serves `/metrics` on a port of its own, `metrics` (`9090`, Helm value `metrics.port`),
+without login. The ingress only publishes the UI port, so the inventory (clusters, workloads, images,
+vulnerabilities) stays inside the cluster. `metrics.port: 0` puts `/metrics` back on the UI port, open
+unless `auth.metricsPublic: false` (then Prometheus needs the Basic auth of a local account).
+
 With the Prometheus operator (kube-prometheus-stack…), enable the ServiceMonitor:
 
 ```yaml

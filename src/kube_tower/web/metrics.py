@@ -15,14 +15,14 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest, start_http_server
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from prometheus_client.registry import Collector
 
 from kube_tower import __version__
 from kube_tower.lifecycle import days_left, plain_version
 from kube_tower.models import ImageReport, Severity, Snapshot, Status
-from kube_tower.mutes import mute_snapshot
+from kube_tower.mutes import MuteCache
 from kube_tower.versions import update_kind
 from kube_tower.web.updates import AVAILABLE, available, chart_updates, image_updates
 
@@ -49,12 +49,13 @@ class SnapshotCollector(Collector):
     def __init__(self, backend, mutes=()):
         self.backend = backend
         self.mutes = mutes  # rules of `mutes`: muted updates and vulnerabilities are not counted
+        self.mute_cache = MuteCache()
 
     def describe(self):
         return []  # labels depend on the snapshot: nothing to check at registration
 
     def collect(self):
-        snap: Snapshot = mute_snapshot(self.backend.snapshot, self.mutes)
+        snap: Snapshot = self.mute_cache.snapshot(self.backend.snapshot, getattr(self.backend, "revision", None), self.mutes)
         yield self._muted(snap)
         yield from self._images(snap)
         yield from self._updates(snap)
@@ -392,6 +393,13 @@ class SnapshotCollector(Collector):
         muted.add_metric(["chart"], sum(1 for c in snap.charts for d in (c, *(d for _, d in c.walk())) if d.muted))
         muted.add_metric(["vulnerability"], sum(len(r.vulnerabilities.muted) for r in snap.images if r.vulnerabilities))
         return muted
+
+
+def start_metrics_server(backend, mutes, port: int, addr: str = "0.0.0.0"):  # noqa: S104 - the pod's own port
+    """A second HTTP server serving only /metrics (settings.metricsPort), in a thread: (server, thread)."""
+    registry = CollectorRegistry(auto_describe=False)
+    registry.register(SnapshotCollector(backend, mutes))
+    return start_http_server(port, addr, registry)
 
 
 @router.get("/metrics", include_in_schema=False)

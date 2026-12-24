@@ -63,7 +63,7 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: ntfy
-          image: "{{ $ntfy.image.repository }}:{{ $ntfy.image.tag }}"
+          image: {{ include "kube-tower.image" $ntfy.image | quote }}
           imagePullPolicy: {{ $ntfy.image.pullPolicy }}
           args: ["serve", "--config", "/etc/ntfy/server.yml"]
           {{- with $ntfy.existingSecret }}

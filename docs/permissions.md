@@ -56,6 +56,12 @@ With `auth.enabled` (the default), a Role gives `get` on the auth Secret `<relea
 `auth.existingSecret` is set, `create` on Secrets: the controller creates that Secret with random values
 at its first start (see [authentication](authentication.md#the-admin-account)).
 
+## Valkey password
+
+With the chart's Valkey and no password given (`redis.valkey.generatePassword`, the default), a Role gives
+`get` on the Secret `<release>-redis` and `create` on Secrets: the controller creates that
+Secret with a random password at its first start (see [scaling](scaling.md#redis--valkey)).
+
 ## Trivy Operator reports
 
 kube-tower needs `get` and `list` on the report CRDs, for the vulnerabilities and the
@@ -104,8 +110,17 @@ and `deploy/remote-cluster-rbac.yaml` hold these rules; re-apply the file on rem
   verbs: ["get", "list"]
 ```
 
-`services/proxy` lets kube-tower send requests to any Service of the cluster through the API server:
-give the Prometheus `url` in `resources.prometheus` and drop that rule if you do not want it.
+`services/proxy` lets kube-tower send requests to the Services it names through the API server. In the
+cluster kube-tower runs in, the chart grants it only when krr reaches Prometheus that way:
+
+- not at all when the `config.resources.prometheus` entry of that cluster gives a `url` (krr then calls
+  Prometheus directly), or with `krr.serviceProxy.enabled: false`;
+- on the Services of `krr.serviceProxy.resourceNames` only, as krr names them in the proxy URL
+  (`<service>:<port>`, e.g. `kube-prometheus-stack-prometheus:9090`);
+- on every Service of the cluster otherwise (the default, so that krr finds any Prometheus).
+
+On a remote cluster, give the Prometheus `url`, or add `resourceNames` to that rule of
+`deploy/remote-cluster-rbac.yaml`.
 
 The krr pod has a ServiceAccount of its own bound to `system:auth-delegator` (`create` on `tokenreviews`
 and `subjectaccessreviews`): it checks that its callers are the kube-tower ServiceAccount. It has no other

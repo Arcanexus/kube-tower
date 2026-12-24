@@ -183,3 +183,48 @@ def rule_usage(snapshot: Snapshot, rules: Iterable[MuteRule], now: datetime | No
         count += sum(len(p.muted) for p in muted.platform)
         out.append((rule, True, count))
     return out
+
+
+class MuteCache:
+    """The snapshot as the rules show it, computed once per revision of the snapshot and set of active rules
+    instead of at every request: with many images, vulnerabilities and rules it takes a large part of a
+    second, during which the process serves nothing else. A rule that starts or expires gives another set of
+    active rules, so it applies at the next request."""
+
+    def __init__(self) -> None:
+        self._muted: tuple[tuple, Snapshot] | None = None
+        self._usage: tuple[tuple, list[tuple[MuteRule, bool, int]]] | None = None
+
+    @staticmethod
+    def _key(snapshot: Snapshot, revision: int | None, rules: list[MuteRule]) -> tuple | None:
+        # Without a revision (a snapshot changed in place would not be seen), nothing is kept.
+        return None if revision is None else (id(snapshot), revision, tuple(id(r) for r in rules))
+
+    def snapshot(
+        self, snapshot: Snapshot, revision: int | None, rules: Iterable[MuteRule], now: datetime | None = None
+    ) -> Snapshot:
+        rules = list(rules)
+        active = active_rules(rules, now)
+        if not active:
+            return snapshot
+        key = self._key(snapshot, revision, active)
+        if key is not None and self._muted is not None and self._muted[0] == key:
+            return self._muted[1]
+        muted = mute_snapshot(snapshot, active, now)
+        if key is not None:
+            self._muted = (key, muted)
+        return muted
+
+    def usage(
+        self, snapshot: Snapshot, revision: int | None, rules: Iterable[MuteRule], now: datetime | None = None
+    ) -> list[tuple[MuteRule, bool, int]]:
+        rules = list(rules)
+        key = self._key(snapshot, revision, rules)
+        if key is not None:
+            key = (*key, tuple(r.active(now or datetime.now(UTC)) for r in rules))
+            if self._usage is not None and self._usage[0] == key:
+                return self._usage[1]
+        usage = rule_usage(snapshot, rules, now)
+        if key is not None:
+            self._usage = (key, usage)
+        return usage

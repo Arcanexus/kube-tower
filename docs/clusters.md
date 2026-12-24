@@ -97,6 +97,11 @@ config:
       - cluster-lab.example.com-0987654321
 ```
 
+Without `argocdSecretNames`, kube-tower logs at its first scan the names of the ArgoCD cluster Secrets it
+found, ready to paste in the list (`set clusters.argocdSecretNames to [...]`), or that there is none: then set
+`useArgocdSecrets: false`, which removes its access to the Secrets of `argocd`. `helm install` and
+`helm upgrade` print the same warning.
+
 A cluster added to ArgoCD later is then only scanned once its Secret is added to the list. For
 production, a dedicated read-only ServiceAccount token per cluster (above) remains the safest
 choice.
