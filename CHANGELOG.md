@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Images: with a newer major version, the *Latest minor/patch* column showed the version without its digest
+  (the *Latest major* column had one). The digest of the latest minor or patch release is now read and shown
+  below it, highlighted when it differs from the current one, in the list and the image panel.
+
 ## [1.5.0] - 2026-12-24
 
 ### Added

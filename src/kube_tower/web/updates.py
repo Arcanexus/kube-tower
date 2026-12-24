@@ -58,7 +58,7 @@ def image_updates(r: ImageReport) -> tuple[tuple[str, str, datetime | None], tup
     if r.latest_tag and update_kind(r.image.tag, r.latest_tag) == "major":
         major = (r.latest_tag, r.latest_digest or "", r.latest_released)
         if r.minor_tag and r.minor_tag != r.image.tag:
-            return (r.minor_tag, "", r.minor_released), major
+            return (r.minor_tag, r.minor_digest or "", r.minor_released), major
         return (current[0], r.tag_digest or current[1], r.current_released), major
     released = r.latest_released if latest[0] and latest[0] == r.latest_tag else None
     return (latest[0], latest[1], released), ("", "", None)

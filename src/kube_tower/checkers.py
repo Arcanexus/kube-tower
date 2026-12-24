@@ -225,6 +225,9 @@ class ImageChecker:
                 report.tag_digest = await self._digest(ref.registry, ref.repository, ref.tag)
             if report.status == Status.OUTDATED and report.latest_tag:
                 report.latest_digest = await self._digest(ref.registry, ref.repository, report.latest_tag)
+            # A newer major version: the latest minor or patch release has a column of its own, with its digest.
+            if report.minor_tag and report.minor_tag not in (ref.tag, report.latest_tag):
+                report.minor_digest = await self._digest(ref.registry, ref.repository, report.minor_tag)
         except Exception as exc:  # noqa: BLE001 - informative only, the status is already known
             log.debug("cannot read digests of %s: %s", ref, explain(exc))
 

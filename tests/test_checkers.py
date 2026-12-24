@@ -130,11 +130,13 @@ async def test_image_latest_minor_and_major():
     assert (report.status, report.minor_tag, report.latest_tag) == (Status.OUTDATED, "15.10", "17.10")
     assert [d.month for d in (report.current_released, report.minor_released, report.latest_released)] == [1, 2, 3]
     assert sorted(oci.asked) == ["15.10", "15.4", "17.10"]
+    assert report.minor_digest == "sha256:p"  # the latest minor / patch release has its digest too
     # Already on the latest of its major version: the current tag, its date read once
     oci.asked.clear()
     report = _img("library/postgres-major", "15.10")
     await ImageChecker(oci, ImagesSettings()).check(report)
     assert (report.minor_tag, report.minor_released, report.latest_tag) == ("15.10", datetime(2026, 2, 1, tzinfo=UTC), "17.10")
+    assert report.minor_digest is None  # the current tag: its digest is the current one
 
 
 def _chart_archive(chart: dict) -> bytes:
