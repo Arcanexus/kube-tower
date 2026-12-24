@@ -110,8 +110,17 @@ and `deploy/remote-cluster-rbac.yaml` hold these rules; re-apply the file on rem
   verbs: ["get", "list"]
 ```
 
-`services/proxy` lets kube-tower send requests to any Service of the cluster through the API server:
-give the Prometheus `url` in `resources.prometheus` and drop that rule if you do not want it.
+`services/proxy` lets kube-tower send requests to the Services it names through the API server. In the
+cluster kube-tower runs in, the chart grants it only when krr reaches Prometheus that way:
+
+- not at all when the `config.resources.prometheus` entry of that cluster gives a `url` (krr then calls
+  Prometheus directly), or with `krr.serviceProxy.enabled: false`;
+- on the Services of `krr.serviceProxy.resourceNames` only, as krr names them in the proxy URL
+  (`<service>:<port>`, e.g. `kube-prometheus-stack-prometheus:9090`);
+- on every Service of the cluster otherwise (the default, so that krr finds any Prometheus).
+
+On a remote cluster, give the Prometheus `url`, or add `resourceNames` to that rule of
+`deploy/remote-cluster-rbac.yaml`.
 
 The krr pod has a ServiceAccount of its own bound to `system:auth-delegator` (`create` on `tokenreviews`
 and `subjectaccessreviews`): it checks that its callers are the kube-tower ServiceAccount. It has no other

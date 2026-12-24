@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Helm chart, `krr.enabled`: `services/proxy` (requests to any Service of the cluster through the API
+  server) is no longer granted when the `config.resources.prometheus` entry of the cluster kube-tower runs
+  in gives a `url`, nor with `krr.serviceProxy.enabled: false`, and `krr.serviceProxy.resourceNames`
+  limits it to the Prometheus Services (`kube-prometheus-stack-prometheus:9090`).
 - Helm chart: the Valkey of the chart had no password unless one was given, so any pod of the cluster that
   reached it could read the registry credentials carried by the tasks, show a forged inventory to the users
   or start scans without logging in. With no password given (`redis.valkey.generatePassword`, default on),

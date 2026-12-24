@@ -1047,6 +1047,35 @@ def test_ntfy_server_errors(tmp_path, change, message):
     assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})
 
 
+def _proxy_rules(docs):
+    return [r for r in docs[("ClusterRole", "kt-kube-tower")]["rules"] if r.get("resources") == ["services/proxy"]]
+
+
+def test_krr_service_proxy(tmp_path):
+    """services/proxy only when krr reaches the Prometheus of this cluster through the API server, limited
+    to krr.serviceProxy.resourceNames when given."""
+    krr = {"enabled": True}
+    assert _proxy_rules(render(tmp_path, {"krr": krr})) == [
+        {"apiGroups": [""], "resources": ["services/proxy"], "verbs": ["get", "create"]}
+    ]
+    names = ["kube-prometheus-stack-prometheus:9090"]
+    docs = render(tmp_path, {"krr": krr | {"serviceProxy": {"resourceNames": names}}})
+    assert _proxy_rules(docs) == [
+        {"apiGroups": [""], "resources": ["services/proxy"], "resourceNames": names, "verbs": ["get", "create"]}
+    ]
+    assert _proxy_rules(render(tmp_path, {"krr": krr | {"serviceProxy": {"enabled": False}}})) == []
+
+    def with_prometheus(*entries):
+        return render(tmp_path, {"krr": krr, "config": {"resources": {"prometheus": list(entries)}}})
+
+    url = "http://kube-prometheus-stack-prometheus.monitoring:9090"
+    assert _proxy_rules(with_prometheus({"url": url})) == []  # every cluster (default clusters ["*"])
+    assert _proxy_rules(with_prometheus({"clusters": ["in-*"], "url": url})) == []
+    assert _proxy_rules(with_prometheus({"clusters": ["prod-*"], "url": url})) != []  # not this cluster
+    # The first entry matching the cluster wins: found in the cluster, then a url for the others
+    assert _proxy_rules(with_prometheus({"clusters": ["in-cluster"]}, {"url": url})) != []
+
+
 def test_valkey_password_generated_by_the_controller(tmp_path):
     """The chart's Valkey with no password given: the controller creates the Secret of a random one, Valkey
     waits for it, every kube-tower pod reads it from a mounted file."""

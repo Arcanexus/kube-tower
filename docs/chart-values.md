@@ -78,6 +78,8 @@ The full list with comments is the chart's
 | `krr.port` / `.concurrency` | `8080` / `2` | Port of the krr Service; clusters analysed at the same time |
 | `krr.resources` | 100m CPU / 512Mi requests, 2Gi memory limit | krr pod resources (krr loads the history of every container of a cluster) |
 | `krr.extraEnv` | `[]` | e.g. `CERTIFICATE` (base64 PEM) to trust the private CA of a Prometheus |
+| `krr.serviceProxy.enabled` | `true` | `services/proxy` on the local cluster, for the Prometheus krr finds there; left out when the `config.resources.prometheus` entry of that cluster gives a `url` |
+| `krr.serviceProxy.resourceNames` | `[]` | Limit `services/proxy` to these Services, as krr names them (`<service>:<port>`, e.g. `kube-prometheus-stack-prometheus:9090`); empty: every Service of the cluster |
 | `krr.networkPolicy.egressPorts` | `9090/TCP` | Ports of Prometheus reached directly, besides `networkPolicy.egress.ports` |
 | `krr.nodeSelector` / `.tolerations` / `.affinity` | | krr pod scheduling |
 | `config.resources.*` | see [configuration](configuration.md#resources-krr) | krr strategy and options, namespaces, interval, Prometheus per cluster |
