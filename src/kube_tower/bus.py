@@ -20,9 +20,11 @@ can share one Valkey. The payloads are bytes: the callers encode them (JSON, oft
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
+import time
 import uuid
 import zlib
 from dataclasses import dataclass
@@ -307,6 +309,23 @@ _password_files: dict[str, PasswordFile] = {}
 
 def password_file(path: str) -> PasswordFile:
     return _password_files.setdefault(path, PasswordFile(path))
+
+
+# Seconds between two looks at the password file while it is not mounted yet
+PASSWORD_WAIT = 5
+
+
+async def wait_for_password(path: str) -> None:
+    """Until the generated Valkey password is in its file. At the first start the controller creates the Secret
+    and the kubelet mounts it in the other pods about a minute later: their connections opened meanwhile would be
+    refused (`Authentication required`), so they wait for it instead."""
+    started = time.monotonic()
+    if password_file(path).password():
+        return
+    log.info("waiting for the Valkey password at %s (the controller creates its Secret at the first start)", path)
+    while not password_file(path).password():
+        await asyncio.sleep(PASSWORD_WAIT)
+    log.info("Valkey password found after %ds: connecting", time.monotonic() - started)
 
 
 def password_options(settings: Settings) -> dict[str, Any]:

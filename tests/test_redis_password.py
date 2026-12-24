@@ -121,3 +121,44 @@ async def test_keep_redis_secret(monkeypatch, caplog, tmp_path):
     assert "cannot read or create the Valkey password Secret ns/kt-redis: 403 Forbidden" in caplog.text
     # The connections of this process use it until the kubelet mounts the Secret
     assert bus_module.password_file(settings.redis.password_file).get_credentials() == ("generated",)
+
+
+async def test_workers_wait_for_the_password_before_connecting(monkeypatch, tmp_path, caplog):
+    """At the first start the worker, trivy and ui pods wait until the kubelet mounts the generated password,
+    instead of being refused by Valkey (`Authentication required`) for about a minute."""
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(bus_module, "PASSWORD_WAIT", 0.01)
+    monkeypatch.setattr(bus_module, "_password_files", {})
+    monkeypatch.delenv("KUBE_TOWER_REDIS_PASSWORD", raising=False)
+    path = tmp_path / "password"
+    started = []
+
+    async def run(name):
+        started.append(name)
+
+    gated = main_module._after_password(str(path), [lambda: run("puller"), lambda: run("reporter")])
+    tasks = [asyncio.create_task(g()) for g in gated]
+    await asyncio.sleep(0.05)
+    assert started == [] and caplog.text.count("waiting for the Valkey password") == 1
+    path.write_text("s3cret\n")
+    await asyncio.wait_for(asyncio.gather(*tasks), 1)
+    assert sorted(started) == ["puller", "reporter"] and "Valkey password found" in caplog.text
+
+    started.clear()
+    caplog.clear()
+    await main_module._after_password(str(path), [lambda: run("again")])[0]()  # already mounted: no wait
+    assert started == ["again"] and "waiting" not in caplog.text
+
+
+def test_only_the_other_processes_wait(monkeypatch, tmp_path):
+    monkeypatch.delenv("KUBE_TOWER_REDIS_PASSWORD", raising=False)
+    gates = []
+    monkeypatch.setattr(main_module, "_after_password", lambda path, runs: gates.append(path) or runs)
+    settings = Settings(roles=["worker"])
+    settings.redis.url = "redis://valkey:6379/0"
+    settings.redis.password_file = str(tmp_path / "password")
+    main_module.create_app(settings, background=False, bus=MagicMock())
+    assert gates == [str(tmp_path / "password")]
+    monkeypatch.setenv("KUBE_TOWER_REDIS_PASSWORD", "given")  # an existing Secret: in the env at once
+    main_module.create_app(settings, background=False, bus=MagicMock())
+    assert len(gates) == 1
