@@ -34,6 +34,11 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- CI: every GitHub Action pinned by commit SHA (the version in a comment, updated by Dependabot): a moved tag of a third-party action can no
+  longer run other code with the rights to publish and sign the image.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
