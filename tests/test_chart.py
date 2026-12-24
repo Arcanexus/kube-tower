@@ -1111,6 +1111,8 @@ def test_default_side_images_pinned_by_digest(tmp_path):
     assert "ghcr.io/aquasecurity/trivy:0.99.0" in images
     valkey = next(d for (kind, name), d in other.items() if kind in ("Deployment", "StatefulSet") and "valkey" in name)
     assert valkey["spec"]["template"]["spec"]["containers"][0]["image"].endswith("9.2.2@sha256:" + "a" * 64)
+
+
 def test_forwarded_allow_ips(tmp_path):
     def allowed(values):
         docs = render(tmp_path, values)
