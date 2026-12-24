@@ -1,0 +1,70 @@
+{{- /*
+RBAC cannot limit `create` on Secrets to a name, nor `patch` on pods to the pods of a Deployment. This
+ValidatingAdmissionPolicy (Kubernetes 1.30+) does: the ServiceAccount of kube-tower may only create its own
+Secrets, and only change the active-controller label of its own pods (not their image, nor another label).
+*/ -}}
+{{- $mode := toString .Values.rbac.admissionPolicy }}
+{{- $available := .Capabilities.APIVersions.Has "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy" }}
+{{- $createsSecrets := and .Values.auth.enabled (not .Values.auth.existingSecret) }}
+{{- $patchesPods := include "kube-tower.distributed" . }}
+{{- if and .Values.rbac.create (or (eq $mode "true") (and (eq $mode "auto") $available)) (or $createsSecrets $patchesPods) }}
+{{- $name := printf "%s-%s" (include "kube-tower.fullname" .) .Release.Namespace | trunc 63 | trimSuffix "-" }}
+{{- $user := printf "system:serviceaccount:%s:%s" .Release.Namespace (include "kube-tower.serviceAccountName" .) }}
+{{- $secrets := list (include "kube-tower.authSecretName" .) (printf "%s-redis" (include "kube-tower.fullname" .)) }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-tower.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["secrets"]
+        operations: ["CREATE"]
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        resources: ["pods"]
+        operations: ["UPDATE"]
+  matchConditions:
+    - name: kube-tower-only
+      expression: request.userInfo.username == {{ $user | quote }}
+  variables:
+    - name: label
+      expression: "'kube-tower.arcanexus.com/active-controller'"
+    - name: labels
+      expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
+    - name: oldLabels
+      expression: "has(oldObject.metadata.labels) ? oldObject.metadata.labels : {}"
+  validations:
+    - expression: request.resource.resource != 'secrets' || object.metadata.name in {{ $secrets | toJson }}
+      message: kube-tower only creates its own Secrets
+    - expression: >-
+        request.resource.resource != 'pods' || (
+          'app.kubernetes.io/instance' in variables.oldLabels &&
+          variables.oldLabels['app.kubernetes.io/instance'] == {{ .Release.Name | quote }} &&
+          'app.kubernetes.io/name' in variables.oldLabels &&
+          variables.oldLabels['app.kubernetes.io/name'] == {{ include "kube-tower.name" . | quote }} &&
+          object.spec == oldObject.spec &&
+          variables.labels.all(k, k == variables.label || (k in variables.oldLabels && variables.oldLabels[k] == variables.labels[k])) &&
+          variables.oldLabels.all(k, k == variables.label || k in variables.labels)
+        )
+      message: kube-tower only changes the active-controller label of its own pods
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-tower.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+{{- end }}

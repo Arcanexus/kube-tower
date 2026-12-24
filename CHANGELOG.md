@@ -34,6 +34,13 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Helm chart: a ValidatingAdmissionPolicy (`rbac.admissionPolicy`, `auto`: Kubernetes 1.30+) narrows what RBAC
+  cannot: the ServiceAccount of kube-tower only creates its own Secrets (`create` on Secrets could create any
+  Secret of the namespace), and only changes the active-controller label of its own pods (`patch` on pods could
+  change the image of any pod of the namespace, in distributed mode).
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
