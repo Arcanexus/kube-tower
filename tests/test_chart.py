@@ -1060,6 +1060,8 @@ def test_frame_ancestors(tmp_path):
     assert app_settings(tmp_path, render(tmp_path, {})).frame_ancestors == []
     values = {"config": {"frameAncestors": ["https://home.example.com"]}}
     assert app_settings(tmp_path, render(tmp_path, values)).frame_ancestors == ["https://home.example.com"]
+
+
 def test_metrics_on_a_port_of_their_own(tmp_path):
     """/metrics of the controller on metrics.port, which the ingress (UI port) does not publish."""
     docs = render(

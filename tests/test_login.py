@@ -463,6 +463,8 @@ def test_security_headers_on_the_login_answers(secret_dir):
     c, _ = _client(_settings(secret_dir))
     for resp in (c.get("/", follow_redirects=False), c.get("/api/snapshot"), c.get("/login")):
         assert resp.headers["x-frame-options"] == "DENY", resp.status_code
+
+
 def test_login_throttle():
     throttle = LoginThrottle()
     for i in range(4):

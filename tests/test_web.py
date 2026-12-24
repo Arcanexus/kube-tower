@@ -1866,6 +1866,8 @@ def test_security_headers():
     headers = TestClient(create_app(settings, FakeScanner(), background=False)).get("/").headers
     assert headers["content-security-policy"].startswith("frame-ancestors https://home.example.com;")
     assert "x-frame-options" not in headers  # it can't name an origin
+
+
 def test_metrics_on_a_port_of_their_own(monkeypatch, tmp_path):
     """settings.metricsPort: /metrics served by a second server (no login), not by the app any more."""
     import httpx
