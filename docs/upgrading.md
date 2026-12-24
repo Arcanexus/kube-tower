@@ -29,6 +29,9 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
 - From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
   [verify them](supply-chain.md) before deploying, or in an admission policy.
+- Single sign-on: the ID tokens signed with RS256, RS384 or RS512 now need a valid signature; a provider
+  signing with another algorithm (ES256...) must be reached in https (`auth.oidc.issuer` or
+  `providerUrl`), else logins are refused.
 - With `krr.enabled`, `services/proxy` is now left out when `config.resources.prometheus` gives the url of
   the Prometheus of the cluster kube-tower runs in; else limit it with `krr.serviceProxy.resourceNames`
   (`kube-prometheus-stack-prometheus:9090` for kube-prometheus-stack).

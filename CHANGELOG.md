@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Single sign-on: the signature of the ID token is now checked with the keys of the provider (`jwks_uri`)
+  when it is RS256, RS384 or RS512 (Dex and most providers), instead of trusting the token endpoint
+  alone. That matters for the Dex of the chart, reached in plain http inside the cluster. Other
+  algorithms are accepted from an https token endpoint only.
 - Helm chart, `krr.enabled`: `services/proxy` (requests to any Service of the cluster through the API
   server) is no longer granted when the `config.resources.prometheus` entry of the cluster kube-tower runs
   in gives a `url`, nor with `krr.serviceProxy.enabled: false`, and `krr.serviceProxy.resourceNames`
