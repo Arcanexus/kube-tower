@@ -1085,6 +1085,8 @@ def test_metrics_on_a_port_of_their_own(tmp_path):
     docs = render(tmp_path, {"metrics": {"port": 0}, "serviceMonitor": {"enabled": True}})
     assert "KUBE_TOWER_METRICS_PORT" not in env(docs[("Deployment", "kt-kube-tower")]["spec"])
     assert docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["endpoints"][0]["port"] == "http"
+
+
 def _proxy_rules(docs):
     return [r for r in docs[("ClusterRole", "kt-kube-tower")]["rules"] if r.get("resources") == ["services/proxy"]]
 
