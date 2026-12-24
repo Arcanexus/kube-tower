@@ -32,6 +32,7 @@ from kube_tower.tasks import QueueRunner
 from kube_tower.web import api, metrics, ui
 from kube_tower.web.csrf import add_csrf_protection
 from kube_tower.web.dex import add_dex_proxy
+from kube_tower.web.headers import add_security_headers
 from kube_tower.web.login import add_login
 from kube_tower.worker import Worker
 
@@ -198,6 +199,7 @@ def create_app(
             add_login(app, auth)
             if settings.auth.dex_url:
                 add_dex_proxy(app, settings.auth.dex_url, settings.auth.oidc.issuer)
+        add_security_headers(app, settings.frame_ancestors)  # last: outermost, on the login answers too
     else:
         app.include_router(api.probes)  # no UI or API: only the health probes
     log = logging.getLogger(__name__)

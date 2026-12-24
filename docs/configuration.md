@@ -144,6 +144,7 @@ notifications:                 # one ntfy message per scan with what is new, see
   events: [cluster-unreachable, cve-critical-fixable, update-major]   # also cve-critical, cve-high-fixable, update-minor
   maxLines: 10                 # lines of each kind in a message
   targets: []                  # name, url (ntfy server), topic, tokenFile (set by the chart from existingSecret)
+frameAncestors: []             # origins allowed to show kube-tower in an iframe (CSP frame-ancestors); empty: none
 mutes: []                      # updates and vulnerabilities accepted for now: image or chart + version, or cve; reason, expires, see muting.md
 ```
 

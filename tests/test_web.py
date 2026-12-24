@@ -1850,3 +1850,19 @@ def test_summary_api_for_dashboards():
     assert every["images"] == summarize(scanner.snapshot).images_total >= data["images"]
     one = client.get("/api/summary?cluster=nope").json()
     assert one["images"] == 0 and one["clusters"] == 0
+
+
+def test_security_headers():
+    client, _ = _client()
+    for path in ("/", "/api/snapshot", "/static/kube-tower.css"):
+        headers = client.get(path).headers
+        assert headers["content-security-policy"] == "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
+        assert headers["x-frame-options"] == "DENY", path
+        assert headers["referrer-policy"] == "same-origin" and headers["x-content-type-options"] == "nosniff"
+        assert "strict-transport-security" not in headers  # plain http
+    assert client.get("https://testserver/").headers["strict-transport-security"] == "max-age=31536000"
+    settings = Settings()
+    settings.frame_ancestors = ["https://home.example.com"]
+    headers = TestClient(create_app(settings, FakeScanner(), background=False)).get("/").headers
+    assert headers["content-security-policy"].startswith("frame-ancestors https://home.example.com;")
+    assert "x-frame-options" not in headers  # it can't name an origin

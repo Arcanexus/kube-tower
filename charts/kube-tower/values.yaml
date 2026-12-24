@@ -227,6 +227,9 @@ config:
     # Registries whose TLS certificate is not verified, reached over plain http:// when they do not
     # answer in https:// (fnmatch patterns, e.g. registry.local:5000). Prefer registries.ca below.
     insecure: []
+  # Origins allowed to show kube-tower in an iframe (CSP frame-ancestors), e.g. https://home.example.com for
+  # a dashboard. Empty: no site may frame it (X-Frame-Options DENY), against clickjacking.
+  frameAncestors: []
 
 # Remote clusters to register (see docs/clusters.md). Each entry either:
 #  - creates a Secret in the kube-tower cluster format (ArgoCD layout or kubeconfig), or

@@ -34,6 +34,14 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Security headers on every answer: `Content-Security-Policy` (`frame-ancestors 'none'; base-uri 'self';
+  object-src 'none'`), `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
+  and `Strict-Transport-Security` in https. Another site could show kube-tower in a frame and get a click on a
+  button under a decoy (clickjacking). `frameAncestors` (Helm value `config.frameAncestors`) lists the origins
+  allowed to frame it, for a dashboard.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

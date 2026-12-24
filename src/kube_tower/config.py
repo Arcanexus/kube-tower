@@ -558,6 +558,8 @@ class Settings:
     auth: AuthSettings = field(default_factory=AuthSettings)
     notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
     mutes: list[MuteRule] = field(default_factory=list)
+    # Origins allowed to show kube-tower in an iframe (CSP frame-ancestors): none by default.
+    frame_ancestors: list[str] = field(default_factory=list)
 
     @property
     def distributed(self) -> bool:
