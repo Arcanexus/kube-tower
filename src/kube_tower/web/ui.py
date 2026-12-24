@@ -35,12 +35,12 @@ from kube_tower.models import (
     Status,
     Usage,
 )
-from kube_tower.mutes import is_muted, rule_usage
+from kube_tower.mutes import is_muted
 from kube_tower.processes import ProcessInfo, RoleStatus, roles_status
 from kube_tower.resources import krr_process
 from kube_tower.scanner import chart_key, image_key
 from kube_tower.versions import is_newer, versioning
-from kube_tower.web.login import can, can_act, current_permissions, current_user, snapshot_of, visible_checks
+from kube_tower.web.login import can, can_act, current_permissions, current_user, mute_cache, snapshot_of, visible_checks
 from kube_tower.web.metrics import image_update
 from kube_tower.web.resourceview import FIT_ICONS, FIT_RANK, FIT_WORDS, by_cluster, change_text, manifest, shown, text_of
 from kube_tower.web.resourceview import summarize as summarize_resources
@@ -1038,7 +1038,7 @@ def mount(app: FastAPI) -> None:
                 "auth": auth,
                 "settings_yaml": yaml.safe_dump(_camel(dataclasses.asdict(settings)), sort_keys=False),
                 "sections": settings_sections(settings),
-                "mutes": rule_usage(backend.snapshot, settings.mutes),
+                "mutes": mute_cache(request.app).usage(backend.snapshot, getattr(backend, "revision", None), settings.mutes),
             }
         elif tab == "api" and (auth := getattr(request.app.state, "auth", None)):
             context = {"api_keys": [(k, k.expires_at(), auth.api_key_state(k)) for k in settings.auth.api_keys]}

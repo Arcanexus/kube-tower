@@ -20,7 +20,7 @@ from kube_tower.models import (
     Vulnerability,
     VulnerabilityReport,
 )
-from kube_tower.mutes import image_update_versions, is_muted, mute_snapshot, rule_usage
+from kube_tower.mutes import MuteCache, image_update_versions, is_muted, mute_snapshot, rule_usage
 from kube_tower.web.summary import summarize
 from test_web import FakeScanner
 
@@ -180,3 +180,52 @@ def test_pages_and_metrics_show_muted():
     assert "waiting for 1.28" in settings_page and "1 muted" in settings_page
     # The backend snapshot is never changed
     assert scanner.snapshot.images[0].status == Status.OUTDATED
+
+
+def test_mute_cache(monkeypatch):
+    """The muted snapshot is computed once per revision and set of active rules, not at every request."""
+    import kube_tower.mutes as mutes_module
+
+    calls = []
+    real = mutes_module.mute_snapshot
+    monkeypatch.setattr(mutes_module, "mute_snapshot", lambda *a, **k: calls.append(1) or real(*a, **k))
+    snap = Snapshot(images=[_image(vulns=[_vuln("CVE-1")])])
+    now = datetime(2027, 1, 10, tzinfo=UTC)
+    rules = [MuteRule(cve="CVE-1"), MuteRule(image="*", expires="2027-01-15")]
+    cache = MuteCache()
+    first = cache.snapshot(snap, 1, rules, now)
+    assert first.images[0].muted and cache.snapshot(snap, 1, rules, now) is first and len(calls) == 1
+    # A new revision (the snapshot changed in place, a rescan): computed again
+    assert cache.snapshot(snap, 2, rules, now) is not first and len(calls) == 2
+    # A rule that expired: another set of active rules
+    later = datetime(2027, 1, 20, tzinfo=UTC)
+    assert not cache.snapshot(snap, 2, rules, later).images[0].muted and len(calls) == 3
+    # No rule active: the snapshot itself
+    assert cache.snapshot(snap, 2, [MuteRule(image="*", expires="2027-01-01")], now) is snap and len(calls) == 3
+    # No revision known: nothing kept
+    cache.snapshot(snap, None, rules, now)
+    cache.snapshot(snap, None, rules, now)
+    assert len(calls) == 5
+
+    usage = cache.usage(snap, 2, rules, now)
+    assert [count for _, _, count in usage] == [1, 1]
+    assert cache.usage(snap, 2, rules, now) is usage
+    assert cache.usage(snap, 2, rules, later) is not usage  # the second rule expired meanwhile
+    assert cache.usage(snap, None, rules, now) is not cache.usage(snap, None, rules, now)
+
+
+def test_pages_compute_the_mutes_once_per_revision(monkeypatch):
+    import kube_tower.mutes as mutes_module
+
+    calls = []
+    real = mutes_module.mute_snapshot
+    monkeypatch.setattr(mutes_module, "mute_snapshot", lambda *a, **k: calls.append(1) or real(*a, **k))
+    scanner = FakeScanner()
+    scanner.revision = 1
+    client = TestClient(create_app(Settings(mutes=[MuteRule(cve="CVE-2024-1")]), scanner, background=False))
+    for path in ("/", "/images", "/charts", "/api/summary", "/status?polling=1"):
+        assert client.get(path).status_code == 200
+    assert len(calls) == 1
+    scanner.revision = 2
+    client.get("/images")
+    assert len(calls) == 2

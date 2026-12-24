@@ -40,9 +40,25 @@ All notable changes to this project are documented here. The format follows
   when it is RS256, RS384 or RS512 (Dex and most providers), instead of trusting the token endpoint
   alone. That matters for the Dex of the chart, reached in plain http inside the cluster. Other
   algorithms are accepted from an https token endpoint only.
+- Helm chart, `krr.enabled`: `services/proxy` (requests to any Service of the cluster through the API
+  server) is no longer granted when the `config.resources.prometheus` entry of the cluster kube-tower runs
+  in gives a `url`, nor with `krr.serviceProxy.enabled: false`, and `krr.serviceProxy.resourceNames`
+  limits it to the Prometheus Services (`kube-prometheus-stack-prometheus:9090`).
+- Helm chart: the Valkey of the chart had no password unless one was given, so any pod of the cluster that
+  reached it could read the registry credentials carried by the tasks, show a forged inventory to the users
+  or start scans without logging in. With no password given (`redis.valkey.generatePassword`, default on),
+  the controller now creates the Secret `<release>-redis` with a random password, read by Valkey
+  and by every kube-tower pod (a mounted file, re-read at each new connection). A NetworkPolicy lets only
+  the kube-tower pods reach Valkey, now even with `networkPolicy.enabled` off (`redis.valkey.networkPolicy`).
+- A payload read from Valkey (task, result, snapshot) is refused past 512 MB once decompressed, so a forged
+  message cannot fill the memory of a pod.
 
 ### Fixed
 
+- With mute rules, every page, panel, poll and `/api/summary` applied the rules to the whole inventory
+  again, holding the process meanwhile (about 0.3 s per request with 400 images of 150 vulnerabilities
+  and 30 rules). The muted inventory is now computed once per change of the inventory or of the active
+  rules, for the pages, the metrics and the *Muted updates and vulnerabilities* card.
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
   or reaches no cluster, is now tried again after 1, 5, 15 then every 30 minutes (at most
   `refreshInterval`) instead of after `refreshInterval`; a controller taking its Lease back gives Valkey
