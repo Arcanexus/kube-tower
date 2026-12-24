@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-24
+
 ### Fixed
 
 - Images: with a newer major version, the *Latest minor/patch* column showed the version without its digest
