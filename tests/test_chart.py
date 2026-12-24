@@ -1095,6 +1095,8 @@ def test_admission_policy(tmp_path):
     assert policy({**DISTRIBUTED, "auth": {"existingSecret": "mine"}}, *VAP) is not None  # the leader's label
     assert policy({"rbac": {"admissionPolicy": False}}, *VAP) is None
     assert policy({"rbac": {"admissionPolicy": True}}) is not None
+
+
 def test_default_side_images_pinned_by_digest(tmp_path):
     every = {
         **DISTRIBUTED,
