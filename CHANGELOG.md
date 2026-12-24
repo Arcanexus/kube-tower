@@ -34,6 +34,13 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Single sign-on: the signature of the ID token is now checked with the keys of the provider (`jwks_uri`)
+  when it is RS256, RS384 or RS512 (Dex and most providers), instead of trusting the token endpoint
+  alone. That matters for the Dex of the chart, reached in plain http inside the cluster. Other
+  algorithms are accepted from an https token endpoint only.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

@@ -191,9 +191,13 @@ The roles are decided at login: a change of groups applies at the next login (se
 `sessionDuration`). *Log out* closes the kube-tower session, not the one of the provider.
 
 The ID token comes straight from the token endpoint of the provider, over a connection kube-tower
-opens: its issuer, audience, expiry and nonce are checked, the TLS certificate of the provider stands
-for its signature (OpenID Connect Core 3.1.3.7). Use an `https` issuer; a plain `http` one (a Dex
-inside the cluster) is logged as a warning.
+opens: its issuer, audience, expiry and nonce are checked, and its signature with the keys the provider
+publishes (`jwks_uri`, read again when it rotates them) when it is signed with RS256, RS384 or RS512:
+Dex, Authentik, Keycloak, Entra ID, Google and most providers by default. A token signed with another
+algorithm (ES256...) is accepted only from an `https` token endpoint, whose TLS certificate stands for
+the signature (OpenID Connect Core 3.1.3.7), and refused from a plain `http` one (e.g. a Dex inside the
+cluster set to ES256): choose an RS algorithm for the signing key of the provider. A plain `http` issuer
+is logged as a warning.
 
 ### Authentik
 

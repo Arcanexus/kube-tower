@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import logging
 import time
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 from kube_tower.auth import User
 from kube_tower.config import AuthSettings, OidcSettings, RoleSettings, Settings, check_auth, load_settings
 from kube_tower.main import create_app
-from kube_tower.oidc import OidcClient, OidcError, jwt_claims, pkce
+from kube_tower.oidc import RSA_ALGORITHMS, OidcClient, OidcError, jwt_claims, pkce, rsa_verify
 from test_web import FakeScanner
 
 ISSUER = "https://idp.example.com/application/o/kube-tower/"
@@ -305,3 +306,135 @@ def test_client_id_from_the_environment(tmp_path, monkeypatch):
     config.write_text(f"auth:\n  enabled: true\n  url: https://x/\n  oidc:\n    issuer: {ISSUER}\n")
     with pytest.raises(ValueError, match="KUBE_TOWER_OIDC_CLIENT_ID"):
         load_settings(str(config))
+
+
+# A 2048-bit RSA key for the tests only (generated once, never used elsewhere)
+TEST_N = int(
+    "bd20a221d4e2362208242a7333dcfd083cbdf757af43b53d71041e8a6ccef18323b129799433a009ffcf969553529a1c6611"
+    "e281cd5dd65e03a203b384ada84fc094149b55c5972d9f174417ced557ada1b74a4bd0a6f69a9a2d61f837d69bfa8855e618"
+    "a652692086a05b10e672a3054d2c7bc3ebe932e0d7ffdfda5b40630c11615f9f8444ff257433820e869a4a41c6c21f59ebf6"
+    "881bfadbeadb66be182ecfa5d89d8fd1b92ec3477d466625c2699e4821ef8f7e486de69aa39c5045c6ed87ce5288f300bd15"
+    "1a0623121b3d7d64cfc7c734b1414306db7739235b5e038819753bb237fb87dd5976c97c174b61f2fbba98acfb0666afa371"
+    "758a3d8a7733",
+    16,
+)
+TEST_D = int(
+    "28110dc8150d8762564f331f0cd1b8595264fc4d7b37e0e18f5bcc0c8f589819ac2a101b4da652354c18725258409b9d8092"
+    "31664657a6de6bee9ad2213d98f6ac59b2b3e5cbe2672bd905f7f53d8541a78ce9147eb3a072c84eecfe64f5f63d713ca16e"
+    "7f6dde0fa1f5bed529bd07844c012c872927523c08069129f54302b86216a0acac85f047851f47d795fcceac54b62678109e"
+    "1249c68b788e9c43e7593d750938971036784a486022ac56528b5483548d76a3f2809e589da10851a210a96532eaa5e3ea39"
+    "91ba5433abb06ca4562847e8857c8e0e454c83a34168d381864858705cd9c36900097c8792c4e4d7928bf72199f5b528f300"
+    "2d9ff8a47761",
+    16,
+)
+TEST_E = 65537
+JWKS_URI = "https://idp.example.com/jwks/"
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+
+def _signed(claims: dict, kid: str = "k1", alg: str = "RS256", n: int = TEST_N, d: int = TEST_D) -> str:
+    """A JWT signed with RSASSA-PKCS1-v1_5 (computed here, without a crypto library)."""
+    head = _b64url(json.dumps({"alg": alg, "kid": kid}).encode()) + "." + _b64url(json.dumps(claims).encode())
+    name, prefix = RSA_ALGORITHMS[alg]
+    k = (n.bit_length() + 7) // 8
+    t = prefix + hashlib.new(name, head.encode()).digest()
+    em = b"\x00\x01" + b"\xff" * (k - len(t) - 3) + b"\x00" + t
+    return head + "." + _b64url(pow(int.from_bytes(em, "big"), d, n).to_bytes(k, "big"))
+
+
+def _jwk(kid: str = "k1", n: int = TEST_N) -> dict:
+    return {"kty": "RSA", "kid": kid, "use": "sig", "n": _b64url(n.to_bytes(256, "big")), "e": _b64url(b"\x01\x00\x01")}
+
+
+@pytest.fixture
+def signing_idp(monkeypatch):
+    monkeypatch.setenv("KUBE_TOWER_OIDC_CLIENT_SECRET", "cs")
+    with respx.mock(assert_all_called=False) as mock:
+        mock.get(ISSUER.rstrip("/") + "/.well-known/openid-configuration").respond(json=METADATA | {"jwks_uri": JWKS_URI})
+        yield mock
+
+
+def test_rsa_verify():
+    message = b"header.payload"
+    token = _signed({"sub": "a"}, alg="RS384")
+    head, payload, sig = token.split(".")
+    signature = base64.urlsafe_b64decode(sig + "==")
+    assert rsa_verify(TEST_N, TEST_E, f"{head}.{payload}".encode(), signature, "RS384")
+    assert not rsa_verify(TEST_N, TEST_E, message, signature, "RS384")
+    assert not rsa_verify(TEST_N, TEST_E, f"{head}.{payload}".encode(), signature, "RS256")
+    assert not rsa_verify(TEST_N, TEST_E, message, signature[1:], "RS384")  # wrong length
+    assert not rsa_verify(TEST_N, TEST_E, message, (TEST_N + 1).to_bytes(257, "big")[1:], "RS384")  # s >= n
+    assert not rsa_verify(TEST_N, 3, message, b"\x00" * 255 + b"\x01", "RS256")  # e=3 forgery attempt
+
+
+async def test_signed_id_token(signing_idp):
+    signing_idp.get(JWKS_URI).respond(json={"keys": [_jwk("old", n=TEST_N + 2), _jwk("k1")]})
+    signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": _signed(_claims(groups=["ops"]))})
+    oidc = OidcClient(_settings())
+    assert (await oidc.user("c", "v", "n1")).roles == ("admin",)
+    # Same claims, signed by another key: refused
+    other = _signed(_claims(groups=["ops"]), kid="k1", n=TEST_N, d=TEST_D + 2)
+    signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": other})
+    with pytest.raises(OidcError, match="signature of the ID token is not valid"):
+        await oidc.user("c", "v", "n1")
+    # Claims changed after the signature (groups added): refused
+    head, _, sig = _signed(_claims(groups=["dev"])).split(".")
+    forged = f"{head}.{_b64url(json.dumps(_claims(groups=['ops'])).encode())}.{sig}"
+    signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": forged})
+    with pytest.raises(OidcError, match="not valid"):
+        await oidc.user("c", "v", "n1")
+    unsigned = _b64url(b'{"alg": "none"}') + "." + _b64url(json.dumps(_claims(groups=["ops"])).encode()) + "."
+    for token, error in (("a.b", "not a JWT"), (unsigned, "not signed"), ("x.y.z.w", "not a JWT")):
+        signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": token})
+        with pytest.raises(OidcError, match=error):
+            await oidc.user("c", "v", "n1")
+
+
+async def test_signing_keys_rotated(signing_idp):
+    keys = signing_idp.get(JWKS_URI)
+    keys.side_effect = [
+        httpx.Response(200, json={"keys": [_jwk("k0", n=TEST_N + 2)]}),
+        httpx.Response(200, json={"keys": [_jwk("k1")]}),
+        httpx.Response(200, json={"keys": [_jwk("k1")]}),
+    ]
+    signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": _signed(_claims(groups=["ops"]))})
+    oidc = OidcClient(_settings())
+    assert (await oidc.user("c", "v", "n1")).name == "u1"  # k1 unknown: the keys are read again
+    assert keys.call_count == 2
+    await oidc.user("c", "v", "n1")
+    assert keys.call_count == 2  # kept meanwhile
+    signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": _signed(_claims(), kid="k9")})
+    with pytest.raises(OidcError, match="no signing key 'k9'"):
+        await oidc.user("c", "v", "n1")
+
+
+async def test_signing_keys_errors(signing_idp):
+    signing_idp.post(METADATA["token_endpoint"]).respond(json={"id_token": _signed(_claims(groups=["ops"]))})
+    signing_idp.get(JWKS_URI).respond(500)
+    with pytest.raises(OidcError, match="cannot read the signing keys"):
+        await OidcClient(_settings()).user("c", "v", "n1")
+    signing_idp.get(JWKS_URI).respond(json={"keys": "x"})
+    with pytest.raises(OidcError, match="not a JWKS"):
+        await OidcClient(_settings()).user("c", "v", "n1")
+    signing_idp.get(JWKS_URI).respond(json={"keys": [{"kty": "RSA", "kid": "k1", "n": "!!"}, _jwk("k1", n=3)]})
+    with pytest.raises(OidcError, match="not valid"):  # unreadable key, key too small
+        await OidcClient(_settings()).user("c", "v", "n1")
+
+
+async def test_unchecked_algorithm_needs_https(monkeypatch):
+    """ES256 (not checked here) is accepted from an https token endpoint only."""
+    monkeypatch.setenv("KUBE_TOWER_OIDC_CLIENT_SECRET", "cs")
+    token = _jwt(**_claims(groups=["ops"])).replace(_b64url(b'{"alg": "RS256"}'), _b64url(b'{"alg": "ES256"}'))
+    for endpoint, ok in (("https://idp.example.com/token/", True), ("http://dex:5556/token", False)):
+        with respx.mock(assert_all_called=False) as mock:
+            metadata = METADATA | {"token_endpoint": endpoint, "jwks_uri": JWKS_URI}
+            mock.get(ISSUER.rstrip("/") + "/.well-known/openid-configuration").respond(json=metadata)
+            mock.post(endpoint).respond(json={"id_token": token})
+            if ok:
+                assert (await OidcClient(_settings()).user("c", "v", "n1")).name == "u1"
+            else:
+                with pytest.raises(OidcError, match="signed with ES256: kube-tower checks only RS256"):
+                    await OidcClient(_settings()).user("c", "v", "n1")

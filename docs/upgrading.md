@@ -29,6 +29,9 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
 - From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
   [verify them](supply-chain.md) before deploying, or in an admission policy.
+- Single sign-on: the ID tokens signed with RS256, RS384 or RS512 now need a valid signature; a provider
+  signing with another algorithm (ES256...) must be reached in https (`auth.oidc.issuer` or
+  `providerUrl`), else logins are refused.
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set
   `redis.valkey.persistence.enabled: true` (and `size`, `storageClass`) to keep the inventory on a
   PersistentVolumeClaim when the Valkey pod is replaced; its Deployment then uses the `Recreate` strategy.
