@@ -476,6 +476,11 @@ ingress:
           pathType: Prefix
   tls: []
 
+# Who may set X-Forwarded-Proto and X-Forwarded-For (the https scheme of the secure cookies and of the SSO
+# redirect, the client address of the logs): comma-separated addresses or CIDRs of the ingress controller
+# pods, e.g. 10.42.0.0/16 (the pod CIDR). "*": any client, including a pod that bypasses the ingress.
+proxy:
+  forwardedAllowIps: "*"
 # /metrics of the controller on a port of its own, without login, which the ingress does not publish (it
 # exposes the UI port only): the inventory (clusters, workloads, images, vulnerabilities) stays inside the
 # cluster. The ServiceMonitor scrapes this port. 0: /metrics on the UI port, open unless auth.metricsPublic false.

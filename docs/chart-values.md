@@ -61,6 +61,7 @@ The full list with comments is the chart's
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / `""` / `{}` | ServiceAccount |
 | `service.type` / `service.port` | `ClusterIP` / `80` | Service |
 | `ingress.*` | disabled | Standard ingress settings |
+| `proxy.forwardedAllowIps` | `*` | Addresses or CIDRs (comma-separated) allowed to set `X-Forwarded-Proto` / `X-Forwarded-For`: the ingress controller pods, e.g. the pod CIDR, see [network](network.md#behind-an-ingress) |
 | `metrics.port` | `9090` | Port of the controller serving `/metrics` without login, not published by the ingress (port `metrics` of the Service, scraped by the ServiceMonitor); `0`: `/metrics` on the UI port |
 | `serviceMonitor.enabled` / `.interval` / `.scrapeTimeout` | `false` / `5m` / `""` | Prometheus operator ServiceMonitor (`honorLabels: true`) |
 | `serviceMonitor.labels` / `.metricRelabelings` | `{}` / `[]` | Extra labels (e.g. `release: kube-prometheus-stack`) and relabelings |

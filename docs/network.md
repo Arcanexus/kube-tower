@@ -53,6 +53,21 @@ never calls home (kube-tower turns off the greeting of krr, which asks `api.robu
 
 The browser of the user, not kube-tower, asks GitHub for the latest release on the About page.
 
+## Behind an ingress
+
+The ingress controller tells kube-tower the scheme and the address of the browser in `X-Forwarded-Proto` and
+`X-Forwarded-For`: `https` makes the session cookie `Secure` and the SSO redirect `https://`, the address goes
+in the logs (failed logins). kube-tower (uvicorn) only believes these headers from the addresses of
+`proxy.forwardedAllowIps`. The default, `*`, believes any client, a pod that reaches kube-tower without the
+ingress included. Set it to the ingress controller pods, the pod CIDR for instance:
+
+```yaml
+proxy:
+  forwardedAllowIps: "10.42.0.0/16"   # k3s; 10.244.0.0/16 on kind, kubeadm with flannel
+```
+
+Only the pods with the `ui` role get it, the others receive no traffic from the ingress.
+
 ## Network policies
 
 `networkPolicy.enabled: true` restricts the network of the kube-tower pod (and of the Trivy server)

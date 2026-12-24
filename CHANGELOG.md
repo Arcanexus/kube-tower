@@ -36,6 +36,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- `proxy.forwardedAllowIps` (Helm value, `FORWARDED_ALLOW_IPS` of the ui pods): who may set `X-Forwarded-Proto`
+  and `X-Forwarded-For`, `*` by default; set it to the pod CIDR. The address of a failed login in the logs
+  is the one uvicorn trusts: it was the first entry of `X-Forwarded-For`, written by the client.
 - Git token per host: `git.tokenHosts` (setting `git.tokenHosts`) says which hosts get the git token, and
   `git.hosts` (setting `git.tokenFiles`) gives a host a token of its own from an existing Secret. The one git
   token was sent to every host of `git.rawUrlTemplates`, so a GitHub token also went to gitlab.com. Without

@@ -161,6 +161,10 @@ spec:
                   key: {{ include "kube-tower.oidcClientSecretKey" $ }}
             {{- end }}
             {{- end }}
+            {{- if has "ui" $roles }}
+            - name: FORWARDED_ALLOW_IPS
+              value: {{ $.Values.proxy.forwardedAllowIps | default "127.0.0.1" | quote }}
+            {{- end }}
             {{- with $.Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

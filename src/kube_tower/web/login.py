@@ -141,8 +141,9 @@ def _to_root(request: Request) -> str:
 
 
 def _client(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for", "")
-    return forwarded.split(",")[0].strip() or (request.client.host if request.client else "?")
+    """The address of the client, for the logs. Behind the ingress uvicorn sets it from X-Forwarded-For, sent by
+    a proxy it trusts (FORWARDED_ALLOW_IPS): the first entry of that header is whatever the client wrote."""
+    return request.client.host if request.client else "?"
 
 
 def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None) -> None:

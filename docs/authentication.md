@@ -300,6 +300,8 @@ signed with `session.key`: nothing is stored on the server, so any ui pod serves
 the bottom of the sidebar.
 
 A wrong password is answered after one second, and logged with the name tried and the address of
+the client (from `X-Forwarded-For` when the ingress controller is trusted, see
+[network](network.md#behind-an-ingress)).
 the client (`X-Forwarded-For` behind an ingress). After 5 wrong passwords within 5 minutes, on the login
 page or in the Basic auth of the API, the account is locked until the first of them is 5 minutes old:
 its password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
