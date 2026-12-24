@@ -2,6 +2,7 @@ name: Helm Publish
 
 # Publishes the chart as an OCI artifact: oci://ghcr.io/arcanexus/charts/kube-tower
 # The chart version and appVersion are taken from the git tag (v1.2.3 -> 1.2.3).
+# The chart is signed with cosign, keyless, like the image (docs/supply-chain.md).
 on:
   push:
     tags: ['v*.*.*']
@@ -10,6 +11,7 @@ on:
 permissions:
   contents: read
   packages: write
+  id-token: write    # keyless signature with the identity of this workflow
 
 jobs:
   publish:
@@ -28,4 +30,13 @@ jobs:
           helm lint charts/kube-tower
           helm package charts/kube-tower --version "$VERSION" --app-version "$VERSION" -d dist
           echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push "dist/kube-tower-${VERSION}.tgz" "oci://ghcr.io/${OWNER,,}/charts"
+          helm push "dist/kube-tower-${VERSION}.tgz" "oci://ghcr.io/${OWNER,,}/charts" 2>&1 | tee push.log
+          DIGEST=$(sed -n 's/^Digest: *//p' push.log)
+          test -n "$DIGEST" || { echo "::error::no digest in the output of helm push"; exit 1; }
+          echo "CHART=ghcr.io/${OWNER,,}/charts/kube-tower@${DIGEST}" >> "$GITHUB_ENV"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4.1.4
+      - name: Sign the chart
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | cosign login ghcr.io -u "${{ github.actor }}" --password-stdin
+          cosign sign --yes "$CHART"

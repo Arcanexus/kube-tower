@@ -1,7 +1,10 @@
 name: Docker Build
 
 # Builds the image on every PR (without pushing) and publishes it to ghcr.io
-# for the main branch and for semver tags (v1.2.3).
+# for the main branch and for semver tags (v1.2.3). A published image is signed with cosign (keyless: the
+# identity of this workflow, recorded in Sigstore's public log) and carries its SBOM and its provenance:
+# BuildKit attestations for each platform, plus an SPDX SBOM attested with cosign and, for a tag, attached
+# to the GitHub Release (docs/supply-chain.md).
 on:
   push:
     branches: ["main"]
@@ -23,9 +26,9 @@ jobs:
     runs-on: ubuntu-latest
     needs: tests
     permissions:
-      contents: read
+      contents: write    # the SBOM goes in the GitHub Release of a tag
       packages: write
-      id-token: write
+      id-token: write    # keyless signature with the identity of this workflow
 
     steps:
       - name: Checkout repository
@@ -65,6 +68,7 @@ jobs:
             type=sha
 
       - name: Build and push Docker image
+        id: build
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -74,5 +78,51 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           # Version shown by the UI: 1.2.3 for the v1.2.3 tag, the branch name otherwise
           build-args: VERSION=${{ steps.meta.outputs.version }}
+          # SBOM and provenance of each platform, stored next to the image (attestations need a push)
+          sbom: ${{ github.event_name != 'pull_request' }}
+          provenance: ${{ github.event_name != 'pull_request' && 'mode=max' || 'false' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Install cosign
+        if: github.event_name != 'pull_request'
+        uses: sigstore/cosign-installer@v4.1.4
+
+      - name: Sign the image
+        if: github.event_name != 'pull_request'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          IMAGE="${REGISTRY}/${IMAGE_NAME,,}@${DIGEST}"
+          cosign sign --yes "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: SBOM of the image (SPDX)
+        if: github.event_name != 'pull_request'
+        uses: anchore/sbom-action@v0.24.4
+        with:
+          image: ${{ env.IMAGE }}
+          format: spdx-json
+          output-file: kube-tower.spdx.json
+          upload-artifact: true
+          upload-release-assets: false
+
+      - name: Attest the SBOM
+        if: github.event_name != 'pull_request'
+        run: cosign attest --yes --type spdxjson --predicate kube-tower.spdx.json "$IMAGE"
+
+      - name: Attach the SBOM to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # The Release workflow creates the release of the tag: wait for it (10 minutes at most)
+          for _ in $(seq 60); do
+            if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+              cp kube-tower.spdx.json "kube-tower-${GITHUB_REF_NAME}.spdx.json"
+              gh release upload "$GITHUB_REF_NAME" "kube-tower-${GITHUB_REF_NAME}.spdx.json" --clobber
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::warning::no GitHub Release for $GITHUB_REF_NAME: the SBOM is in the artifacts of this run and attested on the image"
