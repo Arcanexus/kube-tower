@@ -101,6 +101,7 @@ redis:
       repository: docker.io/valkey/valkey
       tag: "9.2.2"
       pullPolicy: IfNotPresent
+      digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
     port: 6379
     # The inventory written to disk (append-only file, fsync every second) and read back when Valkey
     # restarts. Without a volume (persistence.enabled false) it only survives a restart of the container:
@@ -118,6 +119,13 @@ redis:
       # (csi-driver-nfs), where Valkey fails with "Can't open or create append-only dir: Permission denied".
       volumePermissions:
         enabled: false
+    # No password given (redis.password, redis.existingSecret): the controller creates the Secret
+    # <release>-redis with a random password, read by Valkey and every kube-tower pod. Without a password,
+    # any pod of the cluster that reaches Valkey reads and writes the exchanges of the distributed mode.
+    generatePassword: true
+    # A NetworkPolicy letting only the kube-tower pods reach Valkey, even with networkPolicy.enabled false
+    # (needs a CNI that enforces them: k3s, Calico, Cilium...).
+    networkPolicy: true
     resources:
       requests:
         cpu: 20m
@@ -143,6 +151,10 @@ serviceAccount:
 rbac:
   # ClusterRole with read-only access to workloads, nodes and ArgoCD Applications
   create: true
+  # RBAC cannot limit `create` on Secrets to a name, nor `patch` on pods to kube-tower's pods: a
+  # ValidatingAdmissionPolicy (Kubernetes 1.30+) does, so the ServiceAccount only creates its own Secrets and
+  # only changes the active-controller label of its own pods. auto: when the API server offers it; true; false.
+  admissionPolicy: auto
 
 # Application settings, rendered into the kube-tower ConfigMap (config.yaml).
 # See docs/configuration.md for every option.
@@ -227,6 +239,9 @@ config:
     # Registries whose TLS certificate is not verified, reached over plain http:// when they do not
     # answer in https:// (fnmatch patterns, e.g. registry.local:5000). Prefer registries.ca below.
     insecure: []
+  # Origins allowed to show kube-tower in an iframe (CSP frame-ancestors), e.g. https://home.example.com for
+  # a dashboard. Empty: no site may frame it (X-Frame-Options DENY), against clickjacking.
+  frameAncestors: []
 
 # Remote clusters to register (see docs/clusters.md). Each entry either:
 #  - creates a Secret in the kube-tower cluster format (ArgoCD layout or kubeconfig), or
@@ -297,6 +312,14 @@ git:
   secretKey: token
   # ...or the token itself, the chart then creates the Secret.
   token: ""
+  # Hosts (keys of config.git.rawUrlTemplates) this token is sent to, e.g. [github.com]. Empty: every host,
+  # a GitHub token then also goes to gitlab.com (kube-tower logs a warning).
+  tokenHosts: []
+  # A token of its own per host, from an existing Secret; wins over the token above for its host.
+  hosts: []
+  #  - host: gitlab.com
+  #    existingSecret: kube-tower-gitlab
+  #    secretKey: token
 
 # Messages on ntfy after a scan, with what is new since the scan before (docs/notifications.md).
 notifications:
@@ -327,6 +350,7 @@ ntfy:
     repository: docker.io/binwiederhier/ntfy
     tag: v2.39.0
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   ingress:
     enabled: false              # for the host of ntfy.url
     className: ""
@@ -379,7 +403,8 @@ auth:
   # with random values by kube-tower at startup when it does not exist (like argocd-initial-admin-secret),
   # kept on upgrades and ArgoCD syncs. Set it to bring your own (ExternalSecret...).
   existingSecret: ""
-  # /metrics stays open for Prometheus; false: it needs the Basic auth of a local user.
+  # With metrics.port 0, /metrics on the UI port stays open for Prometheus; false: it needs the Basic auth of
+  # a local user.
   metricsPublic: true
   # true: /api/summary (the counters of the Overview, for a Homepage widget...) is open without login. false:
   # it needs a login, an API key for instance. See docs/dashboards.md.
@@ -419,6 +444,7 @@ dex:
     repository: ghcr.io/dexidp/dex
     tag: v2.46.1
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   # Dex connectors (https://dexidp.io/docs/connectors/). Secrets as $ENV_VARS from dex.env / dex.envFrom:
   #   - type: github
   #     id: github
@@ -457,6 +483,17 @@ ingress:
           pathType: Prefix
   tls: []
 
+# Who may set X-Forwarded-Proto and X-Forwarded-For (the https scheme of the secure cookies and of the SSO
+# redirect, the client address of the logs): comma-separated addresses or CIDRs of the ingress controller
+# pods, e.g. 10.42.0.0/16 (the pod CIDR). "*": any client, including a pod that bypasses the ingress.
+proxy:
+  forwardedAllowIps: "*"
+# /metrics of the controller on a port of its own, without login, which the ingress does not publish (it
+# exposes the UI port only): the inventory (clusters, workloads, images, vulnerabilities) stays inside the
+# cluster. The ServiceMonitor scrapes this port. 0: /metrics on the UI port, open unless auth.metricsPublic false.
+metrics:
+  port: 9090
+
 serviceMonitor:
   # Requires the Prometheus operator CRDs. See docs/metrics.md for the exported metrics.
   enabled: false
@@ -487,6 +524,7 @@ trivy:
     repository: ghcr.io/aquasecurity/trivy
     tag: "0.76.2"
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   # emptyDir holding the Trivy vulnerability database in standalone mode (no server)
   cacheSizeLimit: 3Gi
   # Trivy server (client/server mode): it holds and refreshes the vulnerability database, kube-tower
@@ -517,6 +555,7 @@ krr:
     repository: robustadev/krr
     tag: "v1.31.3"
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   port: 8080
   # Clusters analysed at the same time (each run reads Prometheus and the Kubernetes API of the cluster)
   concurrency: 2
@@ -526,6 +565,14 @@ krr:
       memory: 512Mi
     limits:
       memory: 2Gi
+  # Prometheus of the cluster kube-tower runs in, found by krr and reached through the API server
+  # (`services/proxy`, which lets kube-tower send requests to the Services it names). Not granted when the
+  # config.resources.prometheus entry of that cluster gives a url, nor with enabled false.
+  serviceProxy:
+    enabled: true
+    # The Services it may reach, as krr names them in the proxy URL: "<service>:<port>" (the Prometheus of
+    # kube-prometheus-stack: "kube-prometheus-stack-prometheus:9090"). Empty: every Service of the cluster.
+    resourceNames: []
   # e.g. CERTIFICATE (base64 PEM) to trust the private CA of a Prometheus
   extraEnv: []
   networkPolicy:
@@ -544,6 +591,9 @@ networkPolicy:
     # Who may reach the UI, API and /metrics (ingress controller, Prometheus...). Empty: any pod, port http only.
     # e.g. - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
     from: []
+    # Who may reach /metrics on metrics.port (Prometheus). Empty: any pod.
+    # e.g. - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+    metricsFrom: []
   egress:
     # Kubernetes API servers (in-cluster and remote), registries, Helm repositories, git hosts and the
     # Trivy database registries. Add the ports of registries or API servers that use other ones.

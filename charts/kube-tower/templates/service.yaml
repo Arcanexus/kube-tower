@@ -11,6 +11,13 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- if and (not (include "kube-tower.distributed" .)) .Values.metrics.port }}
+    # /metrics (ServiceMonitor): not published by the ingress, which uses the port above
+    - port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+    {{- end }}
   selector:
     {{- include "kube-tower.selectorLabels" . | nindent 4 }}
     {{- if include "kube-tower.distributed" . }}
@@ -33,6 +40,12 @@ spec:
       targetPort: http
       protocol: TCP
       name: http
+    {{- if .Values.metrics.port }}
+    - port: {{ .Values.metrics.port }}
+      targetPort: metrics
+      protocol: TCP
+      name: metrics
+    {{- end }}
   selector:
     {{- include "kube-tower.selectorLabels" . | nindent 4 }}
     kube-tower.arcanexus.com/active-controller: "true"

@@ -56,6 +56,12 @@ With `auth.enabled` (the default), a Role gives `get` on the auth Secret `<relea
 `auth.existingSecret` is set, `create` on Secrets: the controller creates that Secret with random values
 at its first start (see [authentication](authentication.md#the-admin-account)).
 
+## Valkey password
+
+With the chart's Valkey and no password given (`redis.valkey.generatePassword`, the default), a Role gives
+`get` on the Secret `<release>-redis` and `create` on Secrets: the controller creates that
+Secret with a random password at its first start (see [scaling](scaling.md#redis--valkey)).
+
 ## Trivy Operator reports
 
 kube-tower needs `get` and `list` on the report CRDs, for the vulnerabilities and the
@@ -104,8 +110,17 @@ and `deploy/remote-cluster-rbac.yaml` hold these rules; re-apply the file on rem
   verbs: ["get", "list"]
 ```
 
-`services/proxy` lets kube-tower send requests to any Service of the cluster through the API server:
-give the Prometheus `url` in `resources.prometheus` and drop that rule if you do not want it.
+`services/proxy` lets kube-tower send requests to the Services it names through the API server. In the
+cluster kube-tower runs in, the chart grants it only when krr reaches Prometheus that way:
+
+- not at all when the `config.resources.prometheus` entry of that cluster gives a `url` (krr then calls
+  Prometheus directly), or with `krr.serviceProxy.enabled: false`;
+- on the Services of `krr.serviceProxy.resourceNames` only, as krr names them in the proxy URL
+  (`<service>:<port>`, e.g. `kube-prometheus-stack-prometheus:9090`);
+- on every Service of the cluster otherwise (the default, so that krr finds any Prometheus).
+
+On a remote cluster, give the Prometheus `url`, or add `resourceNames` to that rule of
+`deploy/remote-cluster-rbac.yaml`.
 
 The krr pod has a ServiceAccount of its own bound to `system:auth-delegator` (`create` on `tokenreviews`
 and `subjectaccessreviews`): it checks that its callers are the kube-tower ServiceAccount. It has no other
@@ -117,3 +132,19 @@ The pods running `controller` or `worker` (and `trivy`, for the cloud identities
 [registries](registries.md)) use the ServiceAccount of the chart, with the permissions above, plus `create` on `leases`, `get` / `update` on the
 `<release>-controller` Lease and `patch` on the pods of the release namespace (the active controller
 labels its own pod) in distributed mode.
+
+## Admission policy
+
+RBAC cannot give `create` on one Secret only, nor `patch` on the pods of one Deployment. With
+`rbac.admissionPolicy: auto` (the default) and Kubernetes 1.30 or later, the chart adds a
+ValidatingAdmissionPolicy and its binding, `<release>-<namespace>`, that narrow both for the ServiceAccount of
+kube-tower, in the release namespace:
+
+- it only creates its own Secrets (`<release>-auth`, `<release>-redis`);
+- it only patches the pods of the release (labels `app.kubernetes.io/instance` and `name`), and only their
+  `kube-tower.arcanexus.com/active-controller` label: not their image, spec or other labels.
+
+Any other request of that ServiceAccount is refused by the API server (`ValidatingAdmissionPolicy
+'<release>-<namespace>' … denied request`). `true` renders it even where the chart cannot see the API
+(`helm template`, ArgoCD without the capabilities of the cluster), `false` leaves it out. It is only
+rendered when kube-tower creates a Secret or patches pods.

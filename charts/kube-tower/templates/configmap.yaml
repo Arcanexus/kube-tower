@@ -23,9 +23,21 @@
 {{- $_ := set $registries "caFile" "/etc/kube-tower/ca/ca.crt" }}
 {{- end }}
 {{- $_ := set $config "registries" $registries }}
-{{- if include "kube-tower.gitSecretName" . }}
 {{- $git := deepCopy ($config.git | default dict) }}
+{{- if include "kube-tower.gitSecretName" . }}
 {{- $_ := set $git "tokenFile" "/etc/kube-tower/git/token" }}
+{{- end }}
+{{- with .Values.git.tokenHosts }}
+{{- $_ := set $git "tokenHosts" . }}
+{{- end }}
+{{- $tokenFiles := dict }}
+{{- range $i, $h := .Values.git.hosts }}
+{{- $_ := set $tokenFiles (required "git.hosts[].host: the git host (a key of config.git.rawUrlTemplates)" $h.host) (printf "/etc/kube-tower/git-hosts/%d/token" $i) }}
+{{- end }}
+{{- if $tokenFiles }}
+{{- $_ := set $git "tokenFiles" $tokenFiles }}
+{{- end }}
+{{- if $git }}
 {{- $_ := set $config "git" $git }}
 {{- end }}
 {{- /* Existing cluster Secrets referenced in .Values.clusters are read by name */ -}}

@@ -60,7 +60,7 @@ snapshot() { fetch deploy/"$RELEASE"-ui http://127.0.0.1:8080/api/snapshot; }
 scanned() { snapshot | jq -e '.finished_at != null and (.images | length) > 0'; }
 vulnerabilities_scanned() { snapshot | jq -e '.vulnerabilities_finished_at != null'; }
 holder() { kubectl -n "$NS" get lease "$RELEASE"-controller -o jsonpath='{.spec.holderIdentity}'; }
-# The controller Service (its /metrics) reaches the pod of the active controller only (labelled by it)
+# The controller Service (its /metrics, port 9090) reaches the pod of the active controller only (labelled by it)
 active_endpoint() {
     [ "$(kubectl -n "$NS" get pods -l kube-tower.arcanexus.com/active-controller=true -o name)" = "pod/$(holder)" ] &&
         [ "$(kubectl -n "$NS" get endpoints "$RELEASE"-controller -o json | jq '[.subsets[]?.addresses[]?] | length')" = "1" ]
@@ -70,6 +70,18 @@ log "install"
 kubectl create namespace "$NS"
 helm install "$RELEASE" charts/kube-tower -n "$NS" -f tests/e2e/distributed-values.yaml --wait --timeout 10m
 kubectl -n "$NS" get pods -o wide
+
+log "admission policy: the ServiceAccount creates only its own Secrets, labels only its own pods"
+if kubectl api-resources --api-group=admissionregistration.k8s.io -o name | grep -q '^validatingadmissionpolicies'; then
+    kubectl get validatingadmissionpolicy "$RELEASE"-"$NS"
+    sa=system:serviceaccount:$NS:$RELEASE
+    denied() { ! "$@" 2>/tmp/denied && grep -q "ValidatingAdmissionPolicy" /tmp/denied && cat /tmp/denied; }
+    denied kubectl -n "$NS" --as="$sa" create secret generic not-kube-towers --from-literal=a=b
+    pod=$(kubectl -n "$NS" get pods -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')
+    denied kubectl -n "$NS" --as="$sa" label pod "$pod" other=label
+    kubectl -n "$NS" --as="$sa" label --overwrite pod "$pod" kube-tower.arcanexus.com/active-controller=false
+    kubectl -n "$NS" label pod "$pod" kube-tower.arcanexus.com/active-controller-
+fi
 
 log "login (auth.enabled, on by default)"
 wait_for 120 "the controller created the auth Secret" kubectl -n "$NS" get secret "$RELEASE"-auth
@@ -106,7 +118,7 @@ done
 # The pages answer, and the metrics come from the controller
 # grep reads all of a page (no -q): with pipefail, a fetch cut short by `grep -q` fails with SIGPIPE (141)
 fetch deploy/"$RELEASE"-ui http://127.0.0.1:8080/ | grep kube-tower >/dev/null
-fetch deploy/"$RELEASE"-ui http://"$RELEASE"-controller:8080/metrics | grep kube_tower_image_outdated >/dev/null
+fetch deploy/"$RELEASE"-ui http://"$RELEASE"-controller:9090/metrics | grep kube_tower_image_outdated >/dev/null
 
 log "every pod tells it is there and ships its log lines"
 pods() { kubectl -n "$NS" get pods -l 'app.kubernetes.io/component in (controller,ui,worker,trivy)' -o jsonpath='{.items[*].metadata.name}'; }
