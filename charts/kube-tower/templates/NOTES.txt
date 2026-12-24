@@ -17,3 +17,12 @@ in namespace {{ .Release.Namespace }}.
 WARNING: distributed.internal is ignored since 1.0.0-rc.4: the pods talk through Valkey, without an internal
 API nor its token. Remove it from your values; the Secret of the token can be deleted.
 {{- end }}
+{{- with .Values.config.clusters }}
+{{- if and .useArgocdSecrets (not .argocdSecretNames) }}
+
+WARNING: config.clusters.useArgocdSecrets lists the Secrets of namespace {{ .argocdNamespace }}, which gives
+kube-tower read access to EVERY Secret there (argocd-secret, repository credentials...). Set
+config.clusters.argocdSecretNames to the names of the ArgoCD cluster Secrets (kube-tower logs them at its
+first scan), or useArgocdSecrets: false when there is none.
+{{- end }}
+{{- end }}

@@ -179,6 +179,7 @@ class ClusterRegistry:
         # (connection pools, exec plugin tokens) are reused until the Secret changes or goes away.
         self._known: dict[tuple[str, str], tuple[str | None, Cluster]] = {}
         self._known_lock = threading.Lock()  # scans and connectivity tests may discover at the same time
+        self._argocd_listed = False  # the hint on listing the ArgoCD Secrets is logged once
 
     def local_client(self) -> client.ApiClient | None:
         """Client for the cluster kube-tower runs in (or the local kubeconfig in dev)."""
@@ -249,6 +250,28 @@ class ClusterRegistry:
         log.debug("%d %s cluster secret(s) listed in namespace %s (selector %s)", len(secrets), source, namespace, selector)
         return secrets
 
+    def _argocd_hint(self, secrets: list[client.V1Secret], statuses: list[ClusterStatus]) -> None:
+        """Listing reads every Secret of the ArgoCD namespace: say once how to do without it."""
+        namespace = self.settings.argocd_namespace
+        if self._argocd_listed or any(status.name == f"<argocd-secrets in {namespace}>" for status in statuses):
+            return  # already said, or the list was refused
+        self._argocd_listed = True
+        if not secrets:
+            log.warning(
+                "no ArgoCD cluster Secret in namespace %s: set clusters.useArgocdSecrets false, kube-tower then "
+                "needs no access to the Secrets of %s",
+                namespace,
+                namespace,
+            )
+        else:
+            names = ", ".join(sorted(secret.metadata.name for secret in secrets))
+            log.warning(
+                "listing the ArgoCD cluster Secrets reads every Secret of namespace %s: set "
+                "clusters.argocdSecretNames to [%s] to read only these",
+                namespace,
+                names,
+            )
+
     def _secrets(self, statuses: list[ClusterStatus]) -> list[tuple[str, str, client.V1Secret]]:
         """(namespace, source, secret) of every declared cluster: read by name, and listed by label when enabled."""
         s = self.settings
@@ -266,6 +289,7 @@ class ClusterRegistry:
                 )
             else:
                 secrets = self._listed_secrets(s.argocd_namespace, ARGOCD_SECRET_SELECTOR, "argocd-secret", statuses)
+                self._argocd_hint(secrets, statuses)
             found += [(s.argocd_namespace, "argocd-secret", secret) for secret in secrets]
         return found
 

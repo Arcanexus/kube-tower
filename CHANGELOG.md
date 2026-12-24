@@ -36,6 +36,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- `config.clusters.useArgocdSecrets` without `argocdSecretNames` (kube-tower may then read every Secret of the
+  ArgoCD namespace): a warning at the first scan gives the names of the ArgoCD cluster Secrets found, to put in
+  `argocdSecretNames`, or says there is none (`useArgocdSecrets: false`); the chart notes say it too.
 - Pinned dependencies: the Python packages of the image, transitive ones included, are installed from a lock
   with the hashes of their files (`src/requirements.txt`, generated from `src/requirements.in`), the base image
   is pinned by digest, and the default side images of the chart (Valkey, Dex, ntfy, Trivy, krr) are pulled by
