@@ -132,3 +132,19 @@ The pods running `controller` or `worker` (and `trivy`, for the cloud identities
 [registries](registries.md)) use the ServiceAccount of the chart, with the permissions above, plus `create` on `leases`, `get` / `update` on the
 `<release>-controller` Lease and `patch` on the pods of the release namespace (the active controller
 labels its own pod) in distributed mode.
+
+## Admission policy
+
+RBAC cannot give `create` on one Secret only, nor `patch` on the pods of one Deployment. With
+`rbac.admissionPolicy: auto` (the default) and Kubernetes 1.30 or later, the chart adds a
+ValidatingAdmissionPolicy and its binding, `<release>-<namespace>`, that narrow both for the ServiceAccount of
+kube-tower, in the release namespace:
+
+- it only creates its own Secrets (`<release>-auth`, `<release>-redis`);
+- it only patches the pods of the release (labels `app.kubernetes.io/instance` and `name`), and only their
+  `kube-tower.arcanexus.com/active-controller` label: not their image, spec or other labels.
+
+Any other request of that ServiceAccount is refused by the API server (`ValidatingAdmissionPolicy
+'<release>-<namespace>' … denied request`). `true` renders it even where the chart cannot see the API
+(`helm template`, ArgoCD without the capabilities of the cluster), `false` leaves it out. It is only
+rendered when kube-tower creates a Secret or patches pods.

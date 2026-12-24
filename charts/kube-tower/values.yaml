@@ -151,6 +151,10 @@ serviceAccount:
 rbac:
   # ClusterRole with read-only access to workloads, nodes and ArgoCD Applications
   create: true
+  # RBAC cannot limit `create` on Secrets to a name, nor `patch` on pods to kube-tower's pods: a
+  # ValidatingAdmissionPolicy (Kubernetes 1.30+) does, so the ServiceAccount only creates its own Secrets and
+  # only changes the active-controller label of its own pods. auto: when the API server offers it; true; false.
+  admissionPolicy: auto
 
 # Application settings, rendered into the kube-tower ConfigMap (config.yaml).
 # See docs/configuration.md for every option.

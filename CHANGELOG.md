@@ -36,6 +36,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Helm chart: a ValidatingAdmissionPolicy (`rbac.admissionPolicy`, `auto`: Kubernetes 1.30+) narrows what RBAC
+  cannot: the ServiceAccount of kube-tower only creates its own Secrets (`create` on Secrets could create any
+  Secret of the namespace), and only changes the active-controller label of its own pods (`patch` on pods could
+  change the image of any pod of the namespace, in distributed mode).
 - `config.clusters.useArgocdSecrets` without `argocdSecretNames` (kube-tower may then read every Secret of the
   ArgoCD namespace): a warning at the first scan gives the names of the ArgoCD cluster Secrets found, to put in
   `argocdSecretNames`, or says there is none (`useArgocdSecrets: false`); the chart notes say it too.

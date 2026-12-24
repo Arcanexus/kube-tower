@@ -17,11 +17,11 @@ CHART = Path(__file__).parent.parent / "charts" / "kube-tower"
 pytestmark = pytest.mark.skipif(HELM is None, reason="helm is not installed")
 
 
-def render(tmp_path, values: dict) -> dict[tuple[str, str], dict]:
+def render(tmp_path, values: dict, *args: str) -> dict[tuple[str, str], dict]:
     values_file = tmp_path / "values.yaml"
     values_file.write_text(yaml.safe_dump(values))
     out = subprocess.run(
-        [HELM, "template", "kt", str(CHART), "-f", str(values_file)], check=True, capture_output=True, text=True
+        [HELM, "template", "kt", str(CHART), "-f", str(values_file), *args], check=True, capture_output=True, text=True
     ).stdout
     return {(d["kind"], d["metadata"]["name"]): d for d in yaml.safe_load_all(out) if d}
 
@@ -1069,6 +1069,32 @@ def test_ntfy_server(tmp_path):
 )
 def test_ntfy_server_errors(tmp_path, change, message):
     assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})
+
+
+VAP = ("--api-versions", "admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy")
+
+
+def test_admission_policy(tmp_path):
+    def policy(values, *args):
+        return render(tmp_path, values, *args).get(("ValidatingAdmissionPolicy", "kt-kube-tower-default"))
+
+    # auto: only where the API server offers it, and only when kube-tower creates a Secret or patches pods
+    assert policy({}) is None
+    vap = policy({}, *VAP)
+    assert vap["spec"]["matchConditions"][0]["expression"] == (
+        'request.userInfo.username == "system:serviceaccount:default:kt-kube-tower"'
+    )
+    secrets, pods = (v["expression"] for v in vap["spec"]["validations"])
+    assert '["kt-kube-tower-auth","kt-kube-tower-redis"]' in secrets
+    assert "object.spec == oldObject.spec" in pods
+    docs = render(tmp_path, {}, *VAP)
+    binding = docs[("ValidatingAdmissionPolicyBinding", "kt-kube-tower-default")]["spec"]
+    assert binding["validationActions"] == ["Deny"] and binding["policyName"] == "kt-kube-tower-default"
+    assert binding["matchResources"]["namespaceSelector"]["matchLabels"] == {"kubernetes.io/metadata.name": "default"}
+    assert policy({"auth": {"existingSecret": "mine"}}, *VAP) is None  # nothing to create, nor to patch
+    assert policy({**DISTRIBUTED, "auth": {"existingSecret": "mine"}}, *VAP) is not None  # the leader's label
+    assert policy({"rbac": {"admissionPolicy": False}}, *VAP) is None
+    assert policy({"rbac": {"admissionPolicy": True}}) is not None
 
 
 def test_default_side_images_pinned_by_digest(tmp_path):

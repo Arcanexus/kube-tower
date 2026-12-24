@@ -27,6 +27,10 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
+- On Kubernetes 1.30+ the chart adds a cluster-scoped ValidatingAdmissionPolicy and its binding
+  (`rbac.admissionPolicy: auto`): ArgoCD needs the right to create `validatingadmissionpolicies` and
+  `validatingadmissionpolicybindings` (the `default` project of ArgoCD allows every cluster-scoped kind). ArgoCD renders the chart
+  with the API versions of the cluster, so `auto` works there too.
 - The chart pulls its default side images (Valkey, Dex, ntfy, Trivy, krr) by digest. A registry mirror or
   an admission policy that rewrites `image:` must accept `tag@sha256:…` references. A tag set in the values
   is pulled as before; add `image.digest` to pin it too.

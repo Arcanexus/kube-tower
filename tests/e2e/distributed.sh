@@ -71,6 +71,18 @@ kubectl create namespace "$NS"
 helm install "$RELEASE" charts/kube-tower -n "$NS" -f tests/e2e/distributed-values.yaml --wait --timeout 10m
 kubectl -n "$NS" get pods -o wide
 
+log "admission policy: the ServiceAccount creates only its own Secrets, labels only its own pods"
+if kubectl api-resources --api-group=admissionregistration.k8s.io -o name | grep -q '^validatingadmissionpolicies'; then
+    kubectl get validatingadmissionpolicy "$RELEASE"-"$NS"
+    sa=system:serviceaccount:$NS:$RELEASE
+    denied() { ! "$@" 2>/tmp/denied && grep -q "ValidatingAdmissionPolicy" /tmp/denied && cat /tmp/denied; }
+    denied kubectl -n "$NS" --as="$sa" create secret generic not-kube-towers --from-literal=a=b
+    pod=$(kubectl -n "$NS" get pods -l app.kubernetes.io/component=worker -o jsonpath='{.items[0].metadata.name}')
+    denied kubectl -n "$NS" --as="$sa" label pod "$pod" other=label
+    kubectl -n "$NS" --as="$sa" label --overwrite pod "$pod" kube-tower.arcanexus.com/active-controller=false
+    kubectl -n "$NS" label pod "$pod" kube-tower.arcanexus.com/active-controller-
+fi
+
 log "login (auth.enabled, on by default)"
 wait_for 120 "the controller created the auth Secret" kubectl -n "$NS" get secret "$RELEASE"-auth
 PASSWORD=$(kubectl -n "$NS" get secret "$RELEASE"-auth -o jsonpath='{.data.admin\.password}' | base64 -d)

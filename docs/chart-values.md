@@ -57,6 +57,7 @@ The full list with comments is the chart's
 | `ntfy.config` / `.existingClaim` / `.ingress.*` | `{}` / `""` / disabled | More keys of its `server.yml`, PVC of its messages, Ingress on the host of `ntfy.url` |
 | `ntfy.image` / `.resources` / `.nodeSelector` / `.tolerations` / `.affinity` | `docker.io/binwiederhier/ntfy:v2.39.0` / 10m CPU, 32Mi | ntfy pod |
 | `config.mutes` | `[]` | Updates and vulnerabilities accepted for now, see [muting](muting.md) |
+| `rbac.admissionPolicy` | `auto` | ValidatingAdmissionPolicy narrowing `create` on Secrets and `patch` on pods to kube-tower's own (Kubernetes 1.30+), see [permissions](permissions.md#admission-policy); `true` / `false` |
 | `rbac.create` | `true` | Read-only ClusterRole and Role for cluster Secrets (and, with `auth.enabled`, `get` / `create` on the auth Secret) |
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / `""` / `{}` | ServiceAccount |
 | `service.type` / `service.port` | `ClusterIP` / `80` | Service |
