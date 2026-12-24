@@ -67,6 +67,7 @@ def mute_image(report: ImageReport, rules: list[MuteRule]) -> ImageReport:
                     "latest_digest": report.tag_digest if report.latest_tag else report.latest_digest,
                     "latest_released": report.current_released if report.latest_tag else report.latest_released,
                     "minor_released": report.current_released if report.minor_tag else None,
+                    "minor_digest": None,
                     "muted": _muted(rule, versions),
                 }
                 break

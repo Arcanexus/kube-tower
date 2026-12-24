@@ -146,6 +146,7 @@ class ImageReport:
     # none; latest_tag is the highest of all, a new major version when it differs from this one.
     minor_tag: str | None = None
     minor_released: datetime | None = None  # when minor_tag was built or pushed
+    minor_digest: str | None = None  # digest published for minor_tag, when it differs from the current and latest tags
     # Platform manifests (linux/amd64...) of the multi-architecture image published under the tag, when read:
     # a runtime may report one of them as the running digest instead of the digest of the index.
     platform_digests: set[str] = field(default_factory=set)

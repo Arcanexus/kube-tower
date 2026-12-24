@@ -581,7 +581,10 @@ def test_latest_minor_and_major_columns():
     nginx.minor_released = today - timedelta(days=200)
     nginx.latest_released = today - timedelta(days=3)
     minor, major = image_updates(nginx)
-    assert (minor[0], major[0], major[1]) == ("1.27", "2.0", "sha256:major")
+    assert (minor[0], minor[1], major[0], major[1]) == ("1.27", "", "2.0", "sha256:major")
+    nginx.minor_digest = "sha256:minor0123456789"  # read by the checker: shown under the minor / patch version
+    assert image_updates(nginx)[0][1] == "sha256:minor0123456789"
+    assert 'title="sha256:minor0123456789"' in client.get("/images?running=0").text
     page = client.get("/images?running=0").text
     for level in ("stale", "aging", "recent"):
         assert f'<small class="released age-{level}"' in page
