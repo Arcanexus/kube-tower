@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- `config.clusters.useArgocdSecrets` without `argocdSecretNames` (kube-tower may then read every Secret of the
+  ArgoCD namespace): a warning at the first scan gives the names of the ArgoCD cluster Secrets found, to put in
+  `argocdSecretNames`, or says there is none (`useArgocdSecrets: false`); the chart notes say it too.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

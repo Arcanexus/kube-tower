@@ -373,3 +373,31 @@ def test_argocd_exec_refused_before_writing_files(tmp_path, monkeypatch):
             "secret",
         )
     assert os.listdir(tmp_path) == []
+
+
+def test_hint_on_listing_the_argocd_secrets(monkeypatch, caplog):
+    from kube_tower import clusters as clusters_module
+    from kube_tower.models import ClusterStatus
+
+    listed = []
+
+    class Registry(ClusterRegistry):
+        def local_client(self):
+            return client.ApiClient(client.Configuration(host="https://local"))
+
+        def _list_secrets(self, namespace, selector):
+            return listed
+
+        def probe(self, cluster):
+            return ClusterStatus(cluster.name, cluster.server, cluster.source, reachable=True)
+
+    monkeypatch.setattr(clusters_module, "current_namespace", lambda: "kube-tower")
+    registry = Registry(ClustersSettings(use_argocd_secrets=True))
+    registry.discover()
+    assert "no ArgoCD cluster Secret in namespace argocd: set clusters.useArgocdSecrets false" in caplog.text
+    caplog.clear()
+    registry.discover()
+    assert "ArgoCD" not in caplog.text  # once
+    listed.append(_secret("cluster-prod", name="prod", server="https://prod", config="{}"))
+    Registry(ClustersSettings(use_argocd_secrets=True)).discover()
+    assert "set clusters.argocdSecretNames to [cluster-prod] to read only these" in caplog.text
