@@ -118,6 +118,13 @@ redis:
       # (csi-driver-nfs), where Valkey fails with "Can't open or create append-only dir: Permission denied".
       volumePermissions:
         enabled: false
+    # No password given (redis.password, redis.existingSecret): the controller creates the Secret
+    # <release>-redis with a random password, read by Valkey and every kube-tower pod. Without a password,
+    # any pod of the cluster that reaches Valkey reads and writes the exchanges of the distributed mode.
+    generatePassword: true
+    # A NetworkPolicy letting only the kube-tower pods reach Valkey, even with networkPolicy.enabled false
+    # (needs a CNI that enforces them: k3s, Calico, Cilium...).
+    networkPolicy: true
     resources:
       requests:
         cpu: 20m
@@ -533,6 +540,14 @@ krr:
       memory: 512Mi
     limits:
       memory: 2Gi
+  # Prometheus of the cluster kube-tower runs in, found by krr and reached through the API server
+  # (`services/proxy`, which lets kube-tower send requests to the Services it names). Not granted when the
+  # config.resources.prometheus entry of that cluster gives a url, nor with enabled false.
+  serviceProxy:
+    enabled: true
+    # The Services it may reach, as krr names them in the proxy URL: "<service>:<port>" (the Prometheus of
+    # kube-prometheus-stack: "kube-prometheus-stack-prometheus:9090"). Empty: every Service of the cluster.
+    resourceNames: []
   # e.g. CERTIFICATE (base64 PEM) to trust the private CA of a Prometheus
   extraEnv: []
   networkPolicy:

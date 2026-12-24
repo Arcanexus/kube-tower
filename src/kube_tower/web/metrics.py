@@ -22,7 +22,7 @@ from prometheus_client.registry import Collector
 from kube_tower import __version__
 from kube_tower.lifecycle import days_left, plain_version
 from kube_tower.models import ImageReport, Severity, Snapshot, Status
-from kube_tower.mutes import mute_snapshot
+from kube_tower.mutes import MuteCache
 from kube_tower.versions import update_kind
 from kube_tower.web.updates import AVAILABLE, available, chart_updates, image_updates
 
@@ -49,12 +49,13 @@ class SnapshotCollector(Collector):
     def __init__(self, backend, mutes=()):
         self.backend = backend
         self.mutes = mutes  # rules of `mutes`: muted updates and vulnerabilities are not counted
+        self.mute_cache = MuteCache()
 
     def describe(self):
         return []  # labels depend on the snapshot: nothing to check at registration
 
     def collect(self):
-        snap: Snapshot = mute_snapshot(self.backend.snapshot, self.mutes)
+        snap: Snapshot = self.mute_cache.snapshot(self.backend.snapshot, getattr(self.backend, "revision", None), self.mutes)
         yield self._muted(snap)
         yield from self._images(snap)
         yield from self._updates(snap)

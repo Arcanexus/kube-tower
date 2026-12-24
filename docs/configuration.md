@@ -117,6 +117,8 @@ internal:                      # between the processes, when the roles run apart
 redis:                         # Redis / Valkey: required when the roles are apart, optional otherwise
   url: ""                      # redis://host:6379/0 or rediss:// (TLS); empty: the snapshot stays in memory
   passwordEnv: KUBE_TOWER_REDIS_PASSWORD
+  passwordFile: ""             # ...or a file holding it, re-read at each new connection (a mounted Secret)
+  passwordSecret: ""           # controller: create this Secret with a random password (key password) when missing
   key: kube-tower:snapshot     # change it when several installations share one Redis
   keyPrefix: kube-tower        # prefix of the keys of the distributed mode; change it likewise
 auth:                          # login on the UI and the API, see authentication.md
