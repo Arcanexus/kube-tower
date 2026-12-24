@@ -29,6 +29,12 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
 - From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
   [verify them](supply-chain.md) before deploying, or in an admission policy.
+- The Valkey of the chart now gets a password when none is given: the controller creates the Secret
+  `<release>-redis` (random password) and the Role to create it, and a NetworkPolicy lets only
+  the kube-tower pods reach Valkey. Valkey and the kube-tower pods restart once; Valkey waits until the
+  controller has created the Secret (a few seconds). To manage the password yourself, set
+  `redis.existingSecret` (an ExternalSecret...) or `redis.password`; `redis.valkey.generatePassword: false`
+  keeps Valkey without password. On a CNI that does not enforce NetworkPolicies the policy is ignored.
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set
   `redis.valkey.persistence.enabled: true` (and `size`, `storageClass`) to keep the inventory on a
   PersistentVolumeClaim when the Valkey pod is replaced; its Deployment then uses the `Recreate` strategy.

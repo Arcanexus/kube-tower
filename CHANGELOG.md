@@ -34,6 +34,17 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Helm chart: the Valkey of the chart had no password unless one was given, so any pod of the cluster that
+  reached it could read the registry credentials carried by the tasks, show a forged inventory to the users
+  or start scans without logging in. With no password given (`redis.valkey.generatePassword`, default on),
+  the controller now creates the Secret `<release>-redis` with a random password, read by Valkey
+  and by every kube-tower pod (a mounted file, re-read at each new connection). A NetworkPolicy lets only
+  the kube-tower pods reach Valkey, now even with `networkPolicy.enabled` off (`redis.valkey.networkPolicy`).
+- A payload read from Valkey (task, result, snapshot) is refused past 512 MB once decompressed, so a forged
+  message cannot fill the memory of a pod.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
