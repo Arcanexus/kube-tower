@@ -118,6 +118,13 @@ redis:
       # (csi-driver-nfs), where Valkey fails with "Can't open or create append-only dir: Permission denied".
       volumePermissions:
         enabled: false
+    # No password given (redis.password, redis.existingSecret): the controller creates the Secret
+    # <release>-redis with a random password, read by Valkey and every kube-tower pod. Without a password,
+    # any pod of the cluster that reaches Valkey reads and writes the exchanges of the distributed mode.
+    generatePassword: true
+    # A NetworkPolicy letting only the kube-tower pods reach Valkey, even with networkPolicy.enabled false
+    # (needs a CNI that enforces them: k3s, Calico, Cilium...).
+    networkPolicy: true
     resources:
       requests:
         cpu: 20m

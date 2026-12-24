@@ -22,7 +22,7 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 
 ### 1.5.0: muting, notifications, signed images
 
-- Nothing to change: no new permission, notifications and mutes are off until you configure them.
+- Notifications and mutes are off until you configure them. The security fixes below change some defaults: read them before upgrading.
 - [Mute](muting.md) the updates and vulnerabilities you accept for now with `config.mutes`.
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
@@ -32,6 +32,12 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - With `krr.enabled`, `services/proxy` is now left out when `config.resources.prometheus` gives the url of
   the Prometheus of the cluster kube-tower runs in; else limit it with `krr.serviceProxy.resourceNames`
   (`kube-prometheus-stack-prometheus:9090` for kube-prometheus-stack).
+- The Valkey of the chart now gets a password when none is given: the controller creates the Secret
+  `<release>-redis` (random password) and the Role to create it, and a NetworkPolicy lets only
+  the kube-tower pods reach Valkey. Valkey and the kube-tower pods restart once; Valkey waits until the
+  controller has created the Secret (a few seconds). To manage the password yourself, set
+  `redis.existingSecret` (an ExternalSecret...) or `redis.password`; `redis.valkey.generatePassword: false`
+  keeps Valkey without password. On a CNI that does not enforce NetworkPolicies the policy is ignored.
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set
   `redis.valkey.persistence.enabled: true` (and `size`, `storageClass`) to keep the inventory on a
   PersistentVolumeClaim when the Valkey pod is replaced; its Deployment then uses the `Recreate` strategy.
