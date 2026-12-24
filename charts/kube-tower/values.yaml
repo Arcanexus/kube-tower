@@ -102,6 +102,17 @@ redis:
       tag: "9.2.2"
       pullPolicy: IfNotPresent
     port: 6379
+    # The inventory written to disk (append-only file, fsync every second) and read back when Valkey
+    # restarts. Without a volume (persistence.enabled false) it only survives a restart of the container:
+    # a new pod starts empty, the controller then writes its copy again (or scans).
+    appendonly: true
+    persistence:
+      enabled: false
+      # An existing PersistentVolumeClaim, or empty to let the chart create one
+      existingClaim: ""
+      size: 1Gi
+      storageClass: ""          # empty: the default StorageClass
+      accessModes: [ReadWriteOnce]
     resources:
       requests:
         cpu: 20m

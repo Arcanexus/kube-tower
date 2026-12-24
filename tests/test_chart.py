@@ -636,6 +636,32 @@ def test_valkey(tmp_path):
     assert {"port": 6379, "protocol": "TCP"} in egress[-1]["ports"]
 
 
+def test_valkey_persistence(tmp_path):
+    docs = render(tmp_path, {"redis": {"valkey": {"enabled": True}}})
+    deploy = docs[("Deployment", "kt-kube-tower-valkey")]["spec"]
+    args = deploy["template"]["spec"]["containers"][0]["args"]
+    assert args[args.index("--appendonly") + 1] == "yes" and "everysec" in args
+    assert deploy["template"]["spec"]["volumes"][0] == {"name": "data", "emptyDir": {}}
+    assert "strategy" not in deploy and ("PersistentVolumeClaim", "kt-kube-tower-valkey") not in docs
+
+    persistence = {"enabled": True, "size": "2Gi", "storageClass": "nfs"}
+    docs = render(tmp_path, {"redis": {"valkey": {"enabled": True, "persistence": persistence}}})
+    deploy = docs[("Deployment", "kt-kube-tower-valkey")]["spec"]
+    assert deploy["strategy"] == {"type": "Recreate"}
+    assert deploy["template"]["spec"]["volumes"][0]["persistentVolumeClaim"] == {"claimName": "kt-kube-tower-valkey"}
+    claim = docs[("PersistentVolumeClaim", "kt-kube-tower-valkey")]
+    assert claim["spec"]["storageClassName"] == "nfs" and claim["spec"]["resources"]["requests"]["storage"] == "2Gi"
+    assert claim["metadata"]["annotations"]["helm.sh/resource-policy"] == "keep"
+
+    persistence = {"enabled": True, "existingClaim": "valkey-data"}
+    docs = render(tmp_path, {"redis": {"valkey": {"enabled": True, "appendonly": False, "persistence": persistence}}})
+    spec = docs[("Deployment", "kt-kube-tower-valkey")]["spec"]["template"]["spec"]
+    assert spec["volumes"][0]["persistentVolumeClaim"] == {"claimName": "valkey-data"}
+    args = spec["containers"][0]["args"]
+    assert args[args.index("--appendonly") + 1] == "no" and "everysec" not in args
+    assert ("PersistentVolumeClaim", "kt-kube-tower-valkey") not in docs
+
+
 def test_existing_redis_in_distributed_mode(tmp_path):
     docs = render(
         tmp_path,

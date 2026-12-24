@@ -32,6 +32,11 @@ class FakeRedis:
         self.data[key] = value
 
 
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    monkeypatch.setattr(store_module, "LOAD_WAIT", 0)
+
+
 def _snapshot(tag="1.25"):
     report = ImageReport(ImageRef("docker.io", "library/nginx", tag), [Usage("c1", "Pod", "default", "web", "nginx")])
     report.status = Status.OUTDATED
@@ -102,6 +107,33 @@ def test_redis_store_survives_errors(monkeypatch, caplog):
     assert "cannot decode the snapshot" in caplog.text
 
 
+def test_redis_store_waits_for_redis_then_keeps_the_snapshot_in_memory(caplog):
+    """The active controller losing its Lease in an outage (API and DNS down) and taking it again keeps its
+    snapshot when Redis does not answer yet, or lost its data (pod replaced), and writes it back."""
+    fake = FakeRedis()
+    store = RedisSnapshotStore(fake, "k")
+    fake.fail_reads = 2  # Redis back at the third try
+    store.set(_snapshot())
+    assert store.flush(5)
+    store.load()
+    assert store.get().images and "try 2 of 6 again" in caplog.text
+
+    fake.fail_reads = store_module.LOAD_TRIES  # Redis still down
+    store.load()
+    assert store.get().images and "keeping the one in memory" in caplog.text
+
+    fake.data.clear()  # Redis restarted without its data
+    store.load()
+    assert store.get().images and "writing it again" in caplog.text
+    assert store.flush(5) and _stored(fake, "k").images
+
+    older = _snapshot("1.0")
+    older.finished_at = store.get().finished_at - timedelta(hours=1)
+    fake.data["k"] = zlib.compress(json.dumps(older.to_dict()).encode())
+    store.load()
+    assert store.get().images[0].image.tag == "1.25" and "older than the one in memory" in caplog.text
+
+
 def test_flush_times_out_while_redis_is_down(monkeypatch):
     monkeypatch.setattr(store_module, "RETRY", 0.01)
     fake = FakeRedis()
@@ -151,6 +183,7 @@ async def test_scanner_waits_for_a_recent_stored_snapshot(monkeypatch):
 
     async def scan():
         scans.append(True)
+        return True
 
     scanner._safe_scan = scan
     slept.clear()

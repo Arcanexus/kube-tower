@@ -16,6 +16,9 @@ The full list with comments is the chart's
 | `distributed.groups.<name>.roles` / `.replicas` / `.resources` / `.autoscaling` | controller ×2, ui ×1, worker ×2, trivy ×1 | Distributed mode: the Deployments and their roles; the trivy group always has 1 replica; `autoscaling` (ui, worker) from 1 to 4 pods with a damped `behavior`, see [scaling](scaling.md#sizing) |
 | `distributed.groups.<name>.nodeSelector` / `.tolerations` / `.affinity` | top-level values | Scheduling of a group |
 | `redis.valkey.enabled` | `false` | A Valkey Deployment through which the pods of the distributed mode talk, also keeping a copy of the inventory, see [scaling](scaling.md#redis--valkey). Distributed mode: this or `redis.url` is required |
+| `redis.valkey.appendonly` | `true` | Valkey writes its data to an append-only file (fsync every second) in its volume, read back when it restarts |
+| `redis.valkey.persistence.enabled` | `false` | A PersistentVolumeClaim for that volume (else an `emptyDir`: a new Valkey pod starts empty, the controller writes its copy again); the Deployment then uses the `Recreate` strategy |
+| `redis.valkey.persistence.existingClaim` / `.size` / `.storageClass` / `.accessModes` | `""` / `1Gi` / `""` (default class) / `[ReadWriteOnce]` | An existing claim, or the one the chart creates (kept on uninstall, `helm.sh/resource-policy: keep`) |
 | `redis.valkey.image` / `.port` / `.resources` | `docker.io/valkey/valkey:9.2.2` / `6379` / 20m CPU, 64Mi | Valkey settings |
 | `redis.url` | `""` | An existing Redis / Valkey instead (`redis://` or `rediss://`) |
 | `redis.existingSecret` / `.passwordKey` / `.password` | `""` / `password` / `""` | Optional Redis password, also set on the chart's Valkey |

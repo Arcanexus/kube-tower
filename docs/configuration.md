@@ -9,7 +9,7 @@ at startup so typos are caught early.
 
 ```yaml
 roles: [all]                   # what this process runs: all, or a list of ui, controller, worker, trivy
-refreshInterval: 6h            # 30s, 15m, 6h, 1d or seconds
+refreshInterval: 6h            # 30s, 15m, 6h, 1d or seconds; a failed scan is tried again after 1, 5, 15, 30 min
 logs:
   level: INFO                  # DEBUG, INFO, WARNING, ERROR
   format: json                 # json, logfmt, custom

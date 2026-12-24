@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import threading
+import time
 import zlib
 from typing import Any, Protocol
 
@@ -48,6 +49,11 @@ class MemorySnapshotStore:
         pass
 
 
+# Reading the stored snapshot: tries, and the wait before the second one (doubled each time, at most 30 s).
+LOAD_TRIES = 6
+LOAD_WAIT = 5
+
+
 class RedisSnapshotStore:
     """The Snapshot in memory, also written to Redis / Valkey: read back when the controller starts (or a
     standby takes over, see election.py), never again after: only the active controller writes it.
@@ -62,13 +68,36 @@ class RedisSnapshotStore:
         self._cond = threading.Condition()
         threading.Thread(target=self._write_loop, name="redis-store", daemon=True).start()
 
+    def _read(self) -> bytes | None:
+        """The stored snapshot, Redis given LOAD_TRIES tries to answer (e.g. its DNS name or its pod back after
+        an outage of the cluster). Raises the last error."""
+        for attempt in range(1, LOAD_TRIES + 1):
+            try:
+                return self.redis.get(self.key)
+            except Exception as exc:  # noqa: BLE001 - tried again, then raised
+                if attempt == LOAD_TRIES:
+                    raise
+                wait = min(LOAD_WAIT * 2 ** (attempt - 1), 30)
+                log.warning("cannot read the snapshot from Redis (%s): try %d of %d again in %ds", exc, attempt, LOAD_TRIES, wait)
+                time.sleep(wait)
+        return None  # pragma: no cover - the loop returns or raises
+
     def _load(self) -> Snapshot:
+        current = self._snapshot  # the one of this process, when it was the active controller before
         try:
-            raw = self.redis.get(self.key)
-        except Exception as exc:  # noqa: BLE001 - starts empty, a scan fills it
+            raw = self._read()
+        except Exception as exc:  # noqa: BLE001 - starts with what it has, a scan fills it
+            if current.finished_at is not None:
+                log.warning("cannot read the snapshot from Redis (%s): keeping the one in memory", exc)
+                return current
             log.warning("cannot read the snapshot from Redis (%s): starting with an empty one", exc)
             return Snapshot()
         if raw is None:
+            if current.finished_at is not None:
+                # Redis lost its data (its pod replaced, no persistence): this copy is written back to it.
+                log.warning("no snapshot in Redis at %s: keeping the one in memory and writing it again", self.key)
+                self.changed()
+                return current
             log.info("no snapshot in Redis at %s yet: starting with an empty one", self.key)
             return Snapshot()
         try:
@@ -76,6 +105,10 @@ class RedisSnapshotStore:
         except Exception as exc:  # noqa: BLE001 - e.g. written by another version of kube-tower
             log.warning("cannot decode the snapshot read from Redis at %s (%s): starting with an empty one", self.key, exc)
             return Snapshot()
+        if current.finished_at is not None and (snapshot.finished_at is None or snapshot.finished_at < current.finished_at):
+            log.warning("the snapshot in Redis is older than the one in memory (scanned at %s): keeping it", current.finished_at)
+            self.changed()
+            return current
         log.info(
             "snapshot read from Redis: %d images and %d charts, scanned at %s",
             len(snapshot.images),
