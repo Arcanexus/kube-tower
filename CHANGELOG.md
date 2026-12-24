@@ -89,6 +89,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Distributed mode, first start with a generated Valkey password: the worker, trivy and ui pods logged
+  `Authentication required` for about a minute, until the kubelet mounted the Secret the controller had
+  just created. They now wait for the password (`waiting for the Valkey password…`) and connect once it is
+  there.
 - Distributed mode: during a scan the controller publishes the inventory in Valkey at most every 15 seconds
   instead of after every task result (each ui pod read and decoded the whole inventory again every 2
   seconds); the progress still goes out every 2 seconds, and the final inventory at once.

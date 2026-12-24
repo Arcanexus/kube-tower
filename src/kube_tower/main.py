@@ -17,7 +17,7 @@ from kubernetes import client
 from kube_tower.administration import Administration
 from kube_tower.auth import Authenticator, ensure_redis_secret, ensure_secret
 from kube_tower.backend import LocalBackend, RemoteBackend
-from kube_tower.bus import Bus, connect, password_file
+from kube_tower.bus import Bus, connect, password_file, wait_for_password
 from kube_tower.clusters import current_namespace
 from kube_tower.config import Settings, check_roles, load_settings
 from kube_tower.election import LeaderElection, PodLabel
@@ -136,6 +136,23 @@ async def keep_redis_secret(settings: Settings, scanner: Scanner) -> None:
         return
 
 
+def _after_password(path: str, runs: list) -> list:
+    """The runs, started once the generated Valkey password is mounted (not before: Valkey would refuse the
+    connections). One wait for all of them."""
+    waiting: list[asyncio.Task] = []
+
+    def gate(run):
+        async def gated() -> None:
+            if not waiting:
+                waiting.append(asyncio.ensure_future(wait_for_password(path)))
+            await asyncio.shield(waiting[0])
+            await run()
+
+        return gated
+
+    return [gate(run) for run in runs]
+
+
 def create_app(
     settings: Settings | None = None,
     scanner: Scanner | None = None,
@@ -201,6 +218,8 @@ def create_app(
         if "ui" in roles:  # the pages show the state that the controller publishes
             backend = RemoteBackend(settings, bus)
             runs.append(backend.run_forever)
+        if settings.redis.password_file and not os.environ.get(settings.redis.password_env):
+            runs = _after_password(settings.redis.password_file, runs)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
