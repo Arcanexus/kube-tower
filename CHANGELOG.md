@@ -36,6 +36,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Security headers on every answer: `Content-Security-Policy` (`frame-ancestors 'none'; base-uri 'self';
+  object-src 'none'`), `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
+  and `Strict-Transport-Security` in https. Another site could show kube-tower in a frame and get a click on a
+  button under a decoy (clickjacking). `frameAncestors` (Helm value `config.frameAncestors`) lists the origins
+  allowed to frame it, for a dashboard.
 - `/metrics` on a port of its own on the controller (Helm value `metrics.port`, `9090`, setting `metricsPort`,
   `KUBE_TOWER_METRICS_PORT`), without login and not published by the ingress: with `auth.metricsPublic: true`
   (the default), the whole inventory (clusters, workloads, images, vulnerabilities) was readable without login

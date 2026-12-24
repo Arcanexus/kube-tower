@@ -563,6 +563,8 @@ class Settings:
     auth: AuthSettings = field(default_factory=AuthSettings)
     notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
     mutes: list[MuteRule] = field(default_factory=list)
+    # Origins allowed to show kube-tower in an iframe (CSP frame-ancestors): none by default.
+    frame_ancestors: list[str] = field(default_factory=list)
     # Port of a second HTTP server of the controller serving only /metrics, without login: out of reach of the
     # ingress, which publishes the port of the UI. 0: /metrics on the port of the UI (auth.metricsPublic).
     metrics_port: int = 0
