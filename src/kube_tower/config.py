@@ -516,11 +516,27 @@ class NotificationTarget:
     token_file: str = ""  # access token; empty: none
 
 
+# What a scan may tell (notify.py), only when it is new since the scan before: the defaults first.
+NOTIFICATION_EVENTS = {
+    "cluster-unreachable": "a cluster kube-tower cannot reach",
+    "cve-critical-fixable": "a critical vulnerability with a fixed version",
+    "update-major": "a new major version of an image or a chart",
+    "cve-critical": "a critical vulnerability, fixed or not",
+    "cve-high-fixable": "a high vulnerability with a fixed version",
+    "update-minor": "a new minor or patch release of an image or a chart",
+}
+DEFAULT_NOTIFICATION_EVENTS = ["cluster-unreachable", "cve-critical-fixable", "update-major"]
+
+
 @dataclass
 class NotificationsSettings:
-    # URL users open kube-tower with, opened by a tap on the message; empty: no link.
+    # URL users open kube-tower with, opened by a tap on the message; empty: auth.url, else no link.
     url: str = ""
     targets: list[NotificationTarget] = field(default_factory=list)
+    # What is sent after a scan (NOTIFICATION_EVENTS), in one message, only what is new since the scan before.
+    events: list[str] = field(default_factory=lambda: list(DEFAULT_NOTIFICATION_EVENTS))
+    # Lines of each kind in a message; the others are counted ("and 12 more").
+    max_lines: int = 10
 
 
 @dataclass
@@ -598,6 +614,8 @@ def load_settings(path: str | None = None) -> Settings:
     check_release_age(settings.images.release_age_days)
     check_internal(settings)
     check_auth(settings.auth)
+    if not settings.notifications.url:  # a tap on a message opens kube-tower
+        settings.notifications.url = settings.auth.url
     check_notifications(settings.notifications)
     check_mutes(settings.mutes)
     return settings
@@ -630,6 +648,10 @@ def check_internal(settings: Settings) -> None:
 
 def check_notifications(notifications: NotificationsSettings) -> None:
     """Each target has a name of its own, a server and a topic. The errors show no URL: it may hold a password."""
+    if bad := [e for e in notifications.events if e not in NOTIFICATION_EVENTS]:
+        raise ValueError(f"notifications.events {', '.join(map(repr, bad))}: expected some of {', '.join(NOTIFICATION_EVENTS)}")
+    if not isinstance(notifications.max_lines, int) or notifications.max_lines < 1:
+        raise ValueError("notifications.maxLines: a number of lines, 1 or more")
     names = [t.name for t in notifications.targets]
     if not all(isinstance(n, str) and n for n in names) or len(set(names)) != len(names):
         raise ValueError("notifications.targets: give each target a name, and each name once")

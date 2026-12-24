@@ -990,6 +990,7 @@ def mount(app: FastAPI) -> None:
                 "charts": [c for c in charts if snapshot.chart(*c.key)],
             },
             "trivy_settings": request.app.state.settings.vulnerabilities,
+            "notifications": request.app.state.settings.notifications.targets,
         }
 
     def render_administration(request: Request, notice: str = "", error: str = "") -> HTMLResponse:
