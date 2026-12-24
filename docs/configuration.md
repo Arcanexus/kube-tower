@@ -117,6 +117,8 @@ internal:                      # between the processes, when the roles run apart
 redis:                         # Redis / Valkey: required when the roles are apart, optional otherwise
   url: ""                      # redis://host:6379/0 or rediss:// (TLS); empty: the snapshot stays in memory
   passwordEnv: KUBE_TOWER_REDIS_PASSWORD
+  passwordFile: ""             # ...or a file holding it, re-read at each new connection (a mounted Secret)
+  passwordSecret: ""           # controller: create this Secret with a random password (key password) when missing
   key: kube-tower:snapshot     # change it when several installations share one Redis
   keyPrefix: kube-tower        # prefix of the keys of the distributed mode; change it likewise
 auth:                          # login on the UI and the API, see authentication.md
@@ -128,7 +130,7 @@ auth:                          # login on the UI and the API, see authentication
   sessionDuration: 24h
   secretName: kube-tower-auth  # admin.password and session.key, created with random values when missing
   secretDir: /etc/kube-tower/auth
-  metricsPublic: true          # false: /metrics needs the Basic auth of a local account
+  metricsPublic: true          # false: /metrics on the UI port needs the Basic auth of a local account
   summaryPublic: false         # true: /api/summary open without login (see dashboards.md)
   apiKeys: []                  # API keys: name, role, keyFile or keyEnv, expires, see authentication.md#api-keys
   url: ""                      # URL users open kube-tower with (needed by the SSO)
@@ -145,13 +147,14 @@ notifications:                 # one ntfy message per scan with what is new, see
   maxLines: 10                 # lines of each kind in a message
   targets: []                  # name, url (ntfy server), topic, tokenFile (set by the chart from existingSecret)
 frameAncestors: []             # origins allowed to show kube-tower in an iframe (CSP frame-ancestors); empty: none
+metricsPort: 0                 # >0: /metrics on a port of its own (the chart sets 9090, metrics.port), not on the UI port
 mutes: []                      # updates and vulnerabilities accepted for now: image or chart + version, or cve; reason, expires, see muting.md
 ```
 
 Durations (`refreshInterval`, `timeout`, `rescanInterval`…) accept `30s`, `15m`, `6h`, `1d` or seconds.
 
 Environment overrides: `KUBE_TOWER_LOG_LEVEL`, `KUBE_TOWER_REFRESH_INTERVAL`, `KUBE_TOWER_ROLES`
-(comma-separated), `KUBE_TOWER_REDIS_URL`, `KUBE_TOWER_REDIS_KEY_PREFIX`.
+(comma-separated), `KUBE_TOWER_REDIS_URL`, `KUBE_TOWER_REDIS_KEY_PREFIX`, `KUBE_TOWER_METRICS_PORT`.
 
 `roles` and the `internal` and `redis` sections split kube-tower in processes: see
 [scaling](scaling.md#without-the-chart-the-roles-in-configyaml).

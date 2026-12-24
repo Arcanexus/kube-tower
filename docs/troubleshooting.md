@@ -19,6 +19,7 @@ every request).
 | The login page says *kube-tower is creating its auth Secret* | First start: the controller creates the Secret `<release>-auth`, the ui pods see it once the kubelet has mounted it (about a minute) | Wait a minute. If it lasts, check the controller logs: `rbac.create: false` needs a Role with `get` on that Secret and `create` on Secrets, or bring one with `auth.existingSecret` |
 | Lost password of `admin` | | Read it: `kubectl -n kube-tower get secret kube-tower-auth -o jsonpath='{.data.admin\.password}' \| base64 -d`; or change its `admin.password` key (the open sessions of `admin` close) |
 | Scripts get `401` from the API after an upgrade to 1.1 | The login is on by default | Call the API with the Basic auth of a local account (`curl -u admin:$PASSWORD`), or set `auth.enabled: false` |
+| *Too many failed logins for this account*, or `429` from the API with Basic auth | 5 wrong passwords for that account within 5 minutes (a guesser, or a script with an old password): it is locked until the first of them is 5 minutes old | Wait the time given (`Retry-After`); the log line `failed login for '<name>' from <address>` tells who tried. Give scripts an [API key](authentication.md#api-keys) instead of a password |
 
 ## Clusters
 

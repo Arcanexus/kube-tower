@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import re
 import secrets
 import time
@@ -22,7 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from kube_tower.auth import COOKIE, Authenticator, User
 from kube_tower.config import PERMISSIONS
 from kube_tower.models import Snapshot
-from kube_tower.mutes import mute_snapshot
+from kube_tower.mutes import MuteCache
 from kube_tower.oidc import OidcClient, OidcError, pkce
 from kube_tower.scope import cluster_matcher, scope_snapshot
 
@@ -105,6 +106,14 @@ def visible_checks(report) -> list:
     return [c for c in report.checks if visible is None or c.kind != "cluster" or visible(c.target.split(" (")[0])]
 
 
+def mute_cache(app) -> MuteCache:
+    """The muted snapshot of the app, shared by its requests."""
+    cache = getattr(app.state, "mute_cache", None)
+    if cache is None:
+        cache = app.state.mute_cache = MuteCache()
+    return cache
+
+
 def snapshot_of(request) -> Snapshot:
     """The last snapshot as the user of the request sees it: the rules of `mutes` applied, only the clusters of
     their roles. Cut once per request (a page reads it several times)."""
@@ -112,7 +121,8 @@ def snapshot_of(request) -> Snapshot:
     cached = getattr(request.state, "kt_snapshot", None)
     if cached is None or cached[0] is not snapshot:
         mutes = getattr(getattr(request.app.state, "settings", None), "mutes", ())
-        cached = (snapshot, scope_snapshot(mute_snapshot(snapshot, mutes), visible_clusters()))
+        muted = mute_cache(request.app).snapshot(snapshot, getattr(request.app.state.backend, "revision", None), mutes)
+        cached = (snapshot, scope_snapshot(muted, visible_clusters()))
         request.state.kt_snapshot = cached
     return cached[1]
 
@@ -172,10 +182,16 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
     async def authenticate(request: Request, call_next):
         path = request.url.path
         refused = ""
+        basic, wait = None, 0.0
         if key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
             user, refused = auth.from_api_key(key)
         else:
+            # Locked before this request (too many failed logins): its password is not checked
+            if basic := auth.basic_credentials(request.headers.get("authorization", "")):
+                wait = auth.locked(basic[0])
             user = user_of(request)
+            if user is not None and user.source != "anonymous":
+                wait = 0.0  # a session cookie
         current.set((True, user))
         if (
             path.startswith(OPEN_PATHS)
@@ -186,6 +202,15 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         if refused:
             log.warning("%s %s from %s refused: %s", request.method, path, _client(request), refused)
             return JSONResponse({"detail": refused}, status_code=401)
+        if wait:
+            log.warning("Basic auth of %r from %s refused: too many failed logins", basic[0], _client(request))
+            return JSONResponse(
+                {"detail": f"too many failed logins for {basic[0]!r}: try again in {math.ceil(wait)}s"},
+                status_code=429,
+                headers={"Retry-After": str(math.ceil(wait))},
+            )
+        if basic and (user is None or user.source == "anonymous"):
+            log.warning("failed Basic auth for %r from %s", basic[0], _client(request))
         if user is None:
             return unauthenticated(request)
         needed = required_permissions(request.method, path, request.query_params)
@@ -228,6 +253,11 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         name, password = form.get("username", "").strip(), form.get("password", "")
         if not auth.ready():
             return login_page(request, "kube-tower is creating its auth Secret: try again in a minute.", 503, name)
+        if wait := auth.locked(name):
+            log.warning("login of %r from %s refused: too many failed logins", name, _client(request))
+            await asyncio.sleep(FAILED_LOGIN_DELAY)
+            message = f"Too many failed logins for this account: try again in {math.ceil(wait / 60)} minute(s)."
+            return login_page(request, message, 429, name)
         user = auth.check_password(name, password)
         if user is None:
             log.warning("failed login for %r from %s", name, _client(request))

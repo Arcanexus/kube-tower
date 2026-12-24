@@ -17,7 +17,7 @@ spec:
       app.kubernetes.io/component: controller
       {{- end }}
   endpoints:
-    - port: http
+    - port: {{ ternary "metrics" "http" (not (empty .Values.metrics.port)) }}
       path: /metrics
       interval: {{ .Values.serviceMonitor.interval }}
       {{- with .Values.serviceMonitor.scrapeTimeout }}

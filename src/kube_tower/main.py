@@ -15,9 +15,9 @@ from fastapi import FastAPI
 from kubernetes import client
 
 from kube_tower.administration import Administration
-from kube_tower.auth import Authenticator, ensure_secret
+from kube_tower.auth import Authenticator, ensure_redis_secret, ensure_secret
 from kube_tower.backend import LocalBackend, RemoteBackend
-from kube_tower.bus import Bus, connect
+from kube_tower.bus import Bus, connect, password_file
 from kube_tower.clusters import current_namespace
 from kube_tower.config import Settings, check_roles, load_settings
 from kube_tower.election import LeaderElection, PodLabel
@@ -106,6 +106,36 @@ async def keep_auth_secret(settings: Settings, scanner: Scanner, auth: Authentic
         return
 
 
+async def keep_redis_secret(settings: Settings, scanner: Scanner) -> None:
+    """Controller: create the Secret of the Valkey password when it is missing (the chart's Valkey with no
+    password given), then hand the password to the connections of this process until the kubelet mounts it."""
+    log = logging.getLogger(__name__)
+    name = settings.redis.password_secret
+    local = scanner.registry.local_client()
+    if local is None:
+        log.warning("redis.passwordSecret: no Kubernetes API of the cluster kube-tower runs in, Secret %s not created", name)
+        return
+    core, namespace = client.CoreV1Api(local), current_namespace()
+    while True:
+        try:
+            password = await asyncio.to_thread(ensure_redis_secret, core, namespace, name)
+        except client.ApiException as exc:
+            log.error(
+                "cannot read or create the Valkey password Secret %s/%s: %s %s - the ServiceAccount needs get and "
+                "create on this Secret (Helm chart: rbac.create=true), retry in %ss",
+                namespace,
+                name,
+                exc.status,
+                exc.reason,
+                AUTH_SECRET_RETRY,
+            )
+            await asyncio.sleep(AUTH_SECRET_RETRY)
+            continue
+        if settings.redis.password_file:
+            password_file(settings.redis.password_file).fallback = password
+        return
+
+
 def create_app(
     settings: Settings | None = None,
     scanner: Scanner | None = None,
@@ -131,6 +161,8 @@ def create_app(
         runs.append(scanner.run_forever)
         if settings.auth.enabled:
             runs.append(lambda: keep_auth_secret(settings, scanner, auth))
+        if settings.redis.password_secret:
+            runs.append(lambda: keep_redis_secret(settings, scanner))
         administration = administration or Administration(scanner)
         backend = LocalBackend(
             scanner,
@@ -176,7 +208,13 @@ def create_app(
             scanner.runner.loop = asyncio.get_running_loop()
         watch = lambda: watch_event_loop(ui="ui" in roles)  # noqa: E731
         tasks = [asyncio.create_task(run()) for run in [*runs, watch]] if background else []
+        server = None
+        if "controller" in roles and settings.metrics_port:
+            server, _ = metrics.start_metrics_server(app.state.backend, settings.mutes, settings.metrics_port)
+            logging.getLogger(__name__).info("/metrics served on port %s", settings.metrics_port)
         yield
+        if server is not None:
+            server.shutdown()
         for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -190,7 +228,8 @@ def create_app(
     app.state.election = election if "controller" in roles and settings.internal.leader_election else None
     if "controller" in roles:
         app.state.scanner, app.state.administration = scanner, administration
-        app.include_router(metrics.router)  # the metrics of the snapshot: once, from the controller
+        if not settings.metrics_port:  # else on a port of their own (lifespan)
+            app.include_router(metrics.router)  # the metrics of the snapshot: once, from the controller
     if "ui" in roles:
         app.include_router(api.router)
         ui.mount(app)
