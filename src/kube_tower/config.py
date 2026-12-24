@@ -311,6 +311,11 @@ class RedisSettings:
     url: str = ""
     # Env var holding the password (empty: no password, or the one in the URL).
     password_env: str = "KUBE_TOWER_REDIS_PASSWORD"
+    # ...or a file holding it, re-read at each new connection (a mounted Secret, which may appear after the start).
+    password_file: str = ""
+    # Secret (in the namespace of kube-tower) that the controller creates with a random password when it is
+    # missing, under the key `password`: the chart's Valkey with no password given. Empty: none created.
+    password_secret: str = ""
     # Key of the snapshot: change it when several kube-tower installations share one Redis.
     key: str = "kube-tower:snapshot"
     # Prefix of the keys through which the processes of the distributed mode talk (bus.py): change it too
@@ -607,6 +612,10 @@ def load_settings(path: str | None = None) -> Settings:
         settings.redis.url = url
     if prefix := os.environ.get("KUBE_TOWER_REDIS_KEY_PREFIX"):
         settings.redis.key_prefix = prefix
+    if path := os.environ.get("KUBE_TOWER_REDIS_PASSWORD_FILE"):
+        settings.redis.password_file = path
+    if secret := os.environ.get("KUBE_TOWER_REDIS_PASSWORD_SECRET"):
+        settings.redis.password_secret = secret
     oidc = settings.auth.oidc
     if not oidc.client_id and oidc.client_id_env:
         oidc.client_id = os.environ.get(oidc.client_id_env, "").strip()

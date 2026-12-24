@@ -67,39 +67,64 @@ def generate_secret() -> dict[str, str]:
     return {PASSWORD_KEY: secrets.token_urlsafe(18), SESSION_KEY: secrets.token_urlsafe(48), DEX_KEY: secrets.token_urlsafe(32)}
 
 
-def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str, str]:
-    """The values of the auth Secret, created with random ones when it does not exist. A Secret made by
-    someone else (ExternalSecret, values of the chart) is used as it is."""
+def _read_or_create(core: client.CoreV1Api, namespace: str, name: str, values: dict[str, str]) -> tuple[client.V1Secret, bool]:
+    """The Secret, created with `values` when it does not exist; whether it was created here."""
     try:
-        secret = core.read_namespaced_secret(name, namespace)
-        log.debug("auth Secret %s/%s found", namespace, name)
+        return core.read_namespaced_secret(name, namespace), False
     except client.ApiException as exc:
         if exc.status != 404:
             raise
-        body = client.V1Secret(
-            metadata=client.V1ObjectMeta(name=name, labels={"app.kubernetes.io/part-of": "kube-tower"}),
-            type="Opaque",
-            string_data=generate_secret(),
+    body = client.V1Secret(
+        metadata=client.V1ObjectMeta(name=name, labels={"app.kubernetes.io/part-of": "kube-tower"}),
+        type="Opaque",
+        string_data=values,
+    )
+    try:
+        return core.create_namespaced_secret(namespace, body), True
+    except client.ApiException as again:
+        if again.status != 409:  # 409: another controller created it meanwhile
+            raise
+        return core.read_namespaced_secret(name, namespace), False
+
+
+def _data(secret: client.V1Secret) -> dict[str, str]:
+    return {k: base64.b64decode(v).decode() for k, v in (secret.data or {}).items()}
+
+
+def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str, str]:
+    """The values of the auth Secret, created with random ones when it does not exist. A Secret made by
+    someone else (ExternalSecret, values of the chart) is used as it is."""
+    secret, created = _read_or_create(core, namespace, name, generate_secret())
+    if created:
+        log.info(
+            "auth Secret %s/%s created: the password of the admin account is its key %s "
+            "(kubectl -n %s get secret %s -o jsonpath='{.data.admin\\.password}' | base64 -d)",
+            namespace,
+            name,
+            PASSWORD_KEY,
+            namespace,
+            name,
         )
-        try:
-            secret = core.create_namespaced_secret(namespace, body)
-            log.info(
-                "auth Secret %s/%s created: the password of the admin account is its key %s "
-                "(kubectl -n %s get secret %s -o jsonpath='{.data.admin\\.password}' | base64 -d)",
-                namespace,
-                name,
-                PASSWORD_KEY,
-                namespace,
-                name,
-            )
-        except client.ApiException as again:
-            if again.status != 409:  # 409: another controller created it meanwhile
-                raise
-            secret = core.read_namespaced_secret(name, namespace)
-    data = {k: base64.b64decode(v).decode() for k, v in (secret.data or {}).items()}
+    else:
+        log.debug("auth Secret %s/%s found", namespace, name)
+    data = _data(secret)
     if SESSION_KEY not in data:
         log.error("auth Secret %s/%s has no %s key: nobody can log in until it is added", namespace, name, SESSION_KEY)
     return data
+
+
+REDIS_PASSWORD_KEY = "password"
+
+
+def ensure_redis_secret(core: client.CoreV1Api, namespace: str, name: str) -> str:
+    """The Valkey password of the Secret, created with a random one when it does not exist."""
+    secret, created = _read_or_create(core, namespace, name, {REDIS_PASSWORD_KEY: secrets.token_urlsafe(32)})
+    if created:
+        log.info("Valkey password Secret %s/%s created with a random password", namespace, name)
+    password = _data(secret).get(REDIS_PASSWORD_KEY, "")
+    if not password:
+        log.error("Secret %s/%s has no %s key: the processes cannot log in to Valkey", namespace, name, REDIS_PASSWORD_KEY)
+    return password
 
 
 # Format of the API keys: a prefix that says what they are (secret scanners can look for it, like sk-ant- for
