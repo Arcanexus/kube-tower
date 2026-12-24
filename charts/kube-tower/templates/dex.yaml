@@ -52,7 +52,7 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: dex
-          image: "{{ .Values.dex.image.repository }}:{{ .Values.dex.image.tag }}"
+          image: {{ include "kube-tower.image" .Values.dex.image | quote }}
           imagePullPolicy: {{ .Values.dex.image.pullPolicy }}
           args: ["dex", "serve", "/etc/dex/config.yaml"]
           env:

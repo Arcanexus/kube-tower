@@ -191,6 +191,19 @@ def test_no_git_token_no_volume(tmp_path):
     assert app_settings(tmp_path, docs).git.token_file == ""
 
 
+def test_git_token_per_host(tmp_path):
+    git = {"token": "ghp_x", "tokenHosts": ["github.com"], "hosts": [{"host": "gitlab.com", "existingSecret": "gl"}]}
+    docs = render(tmp_path, {"git": git})
+    assert volumes(docs)["git-host-0"]["secret"] == {"secretName": "gl", "items": [{"key": "token", "path": "token"}]}
+    mounts = {m["name"]: m["mountPath"] for m in container(docs)["volumeMounts"]}
+    assert mounts["git-host-0"] == "/etc/kube-tower/git-hosts/0"
+    settings = app_settings(tmp_path, docs).git
+    assert settings.token_hosts == ["github.com"]
+    assert settings.token_files == {"gitlab.com": "/etc/kube-tower/git-hosts/0/token"}
+    assert "git.hosts[].existingSecret" in render_error(tmp_path, {"git": {"hosts": [{"host": "gitlab.com"}]}})
+    assert "git.hosts[].host" in render_error(tmp_path, {"git": {"hosts": [{"existingSecret": "gl"}]}})
+
+
 def test_credentials_change_restarts_pod(tmp_path):
     def checksum(token):
         docs = render(tmp_path, {"git": {"token": token}})
@@ -283,7 +296,7 @@ def test_vulnerabilities_standalone_by_default(tmp_path):
     assert settings.trivy.binary == "/opt/trivy/bin/trivy"
     pod = docs[("Deployment", "kt-kube-tower")]["spec"]["template"]["spec"]
     (init,) = pod["initContainers"]
-    assert init["image"] == "ghcr.io/aquasecurity/trivy:0.76.2"
+    assert init["image"].split("@")[0] == "ghcr.io/aquasecurity/trivy:0.76.2"
     assert init["command"] == ["cp", "/usr/local/bin/trivy", "/opt/trivy/bin/trivy"]
     assert {"name": "trivy-bin", "mountPath": "/opt/trivy/bin", "readOnly": True} in container(docs)["volumeMounts"]
     assert volumes(docs)["trivy-bin"] == {"name": "trivy-bin", "emptyDir": {}}
@@ -308,7 +321,9 @@ def test_trivy_server(tmp_path):
     assert docs[("Deployment", "kt-kube-tower")]["spec"]["selector"]["matchLabels"] == kube_tower_selector
     trivy = server["spec"]["template"]["spec"]["containers"][0]
     assert trivy["args"] == ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]
-    assert trivy["image"] == "ghcr.io/aquasecurity/trivy:0.76.2" and trivy["securityContext"]["readOnlyRootFilesystem"]
+    assert (
+        trivy["image"].split("@")[0] == "ghcr.io/aquasecurity/trivy:0.76.2" and trivy["securityContext"]["readOnlyRootFilesystem"]
+    )
     assert "imagePullSecrets" not in server["spec"]["template"]["spec"]
 
     docs = render(
@@ -387,7 +402,10 @@ def test_network_policies(tmp_path):
     docs = render(tmp_path, {"networkPolicy": {"enabled": True}})
     policy = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]
     assert policy["podSelector"]["matchLabels"] == docs[("Service", "kt-kube-tower")]["spec"]["selector"]
-    assert policy["ingress"] == [{"ports": [{"port": "http", "protocol": "TCP"}]}]
+    assert policy["ingress"] == [
+        {"ports": [{"port": "http", "protocol": "TCP"}]},
+        {"ports": [{"port": "metrics", "protocol": "TCP"}]},
+    ]
     dns, egress = policy["egress"]  # no Trivy server rule without the server
     assert {p["port"] for p in dns["ports"]} == {53} and "to" not in dns
     assert [p["port"] for p in egress["ports"]] == [443, 6443] and "to" not in egress
@@ -538,12 +556,15 @@ def test_distributed_mode(tmp_path):
     controller = deployment(docs, "controller")["template"]["spec"]
     assert controller["containers"][0]["readinessProbe"]["httpGet"]["path"] == "/healthz"
     assert {"name": "POD_NAME", "valueFrom": {"fieldRef": {"fieldPath": "metadata.name"}}} in controller["containers"][0]["env"]
-    assert controller["containers"][0]["ports"] == [{"name": "http", "containerPort": 8080}]
+    assert controller["containers"][0]["ports"] == [
+        {"name": "http", "containerPort": 8080},
+        {"name": "metrics", "containerPort": 9090},
+    ]
     # The ui pods reach no Kubernetes API nor registry: no token, no credentials
     ui = deployment(docs, "ui")["template"]["spec"]
     assert ui["automountServiceAccountToken"] is False
     assert ui["containers"][0]["readinessProbe"]["httpGet"]["path"] == "/healthz"
-    assert {m["name"] for m in ui["containers"][0]["volumeMounts"]} == {"config", "tmp", "auth"}
+    assert {m["name"] for m in ui["containers"][0]["volumeMounts"]} == {"config", "tmp", "auth", "redis-password"}
     # The Trivy CLI and its cache in the trivy pod only
     trivy = deployment(docs, "trivy")["template"]["spec"]
     assert [c["name"] for c in trivy["initContainers"]] == ["trivy"]
@@ -555,7 +576,7 @@ def test_distributed_mode(tmp_path):
     assert docs[("Service", "kt-kube-tower")]["spec"]["selector"]["kube-tower.arcanexus.com/ui"] == "true"
     active = docs[("Service", "kt-kube-tower-controller")]["spec"]
     assert active["selector"]["kube-tower.arcanexus.com/active-controller"] == "true"
-    assert [p["port"] for p in active["ports"]] == [8080]
+    assert [p["port"] for p in active["ports"]] == [8080, 9090]
     monitored = docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["selector"]["matchLabels"]
     assert monitored["app.kubernetes.io/component"] == "controller"
     lease = docs[("Role", "kt-kube-tower-leader-election")]["rules"]
@@ -692,7 +713,10 @@ def test_existing_redis_in_distributed_mode(tmp_path):
 def test_distributed_network_policy(tmp_path):
     docs = render(tmp_path, DISTRIBUTED | {"networkPolicy": {"enabled": True}})
     spec = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]
-    assert spec["ingress"] == [{"ports": [{"port": "http", "protocol": "TCP"}]}]  # no internal port anymore
+    assert spec["ingress"] == [
+        {"ports": [{"port": "http", "protocol": "TCP"}]},
+        {"ports": [{"port": "metrics", "protocol": "TCP"}]},
+    ]  # no internal port
     assert not any({"port": 8081, "protocol": "TCP"} in rule.get("ports", []) for rule in spec["egress"])
     assert {"port": 6379, "protocol": "TCP"} in spec["egress"][-1]["ports"]  # every pod reaches Valkey
 
@@ -912,7 +936,7 @@ def test_krr(tmp_path):
     assert settings.resources.enabled and settings.resources.server_url == "http://kt-kube-tower-krr:8080"
     pod = docs[("Deployment", "kt-kube-tower-krr")]["spec"]["template"]["spec"]
     container = pod["containers"][0]
-    assert container["image"] == "robustadev/krr:v1.31.3" and pod["serviceAccountName"] == "kt-kube-tower-krr"
+    assert container["image"].split("@")[0] == "robustadev/krr:v1.31.3" and pod["serviceAccountName"] == "kt-kube-tower-krr"
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["KRR_ALLOWED_USERS"] == "system:serviceaccount:default:kt-kube-tower"
     assert container["securityContext"]["readOnlyRootFilesystem"]
@@ -1045,3 +1069,175 @@ def test_ntfy_server(tmp_path):
 )
 def test_ntfy_server_errors(tmp_path, change, message):
     assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})
+
+
+def test_default_side_images_pinned_by_digest(tmp_path):
+    every = {
+        **DISTRIBUTED,
+        "dex": {"enabled": True},
+        "krr": {"enabled": True},
+        "ntfy": {"enabled": True, "url": "https://ntfy.example.com", "existingSecret": "ntfy"},
+        "trivy": {"server": {"enabled": True}},
+        "auth": {"url": "https://kt.example.com"},
+    }
+    docs = render(tmp_path, every)
+    images = {
+        c["image"]
+        for d in docs.values()
+        if d.get("kind") in ("Deployment", "StatefulSet")
+        for c in d["spec"]["template"]["spec"].get("initContainers", []) + d["spec"]["template"]["spec"]["containers"]
+    }
+    values = yaml.safe_load((CHART / "values.yaml").read_text())
+    side = {values["redis"]["valkey"]["image"]["tag"], values["ntfy"]["image"]["tag"], values["dex"]["image"]["tag"]}
+    side |= {values["trivy"]["image"]["tag"], values["krr"]["image"]["tag"]}
+    pinned = {image for image in images if "@sha256:" in image}
+    # Every image but kube-tower's own, whose digest comes with the release of this chart
+    assert {image.split("@")[0].rsplit(":", 1)[1] for image in pinned} == side, images
+    assert images - pinned == {"ghcr.io/arcanexus/kube-tower:" + yaml.safe_load((CHART / "Chart.yaml").read_text())["appVersion"]}
+    # Another tag: pulled as it is; another digest: used
+    other = render(
+        tmp_path,
+        {
+            "trivy": {"image": {"tag": "0.99.0"}},
+            "redis": {"valkey": {"enabled": True, "image": {"digest": "sha256:" + "a" * 64}}},
+        },
+    )
+    images = {
+        c["image"]
+        for d in other.values()
+        if d.get("kind") == "Deployment"
+        for c in d["spec"]["template"]["spec"].get("initContainers", [])
+    }
+    assert "ghcr.io/aquasecurity/trivy:0.99.0" in images
+    valkey = next(d for (kind, name), d in other.items() if kind in ("Deployment", "StatefulSet") and "valkey" in name)
+    assert valkey["spec"]["template"]["spec"]["containers"][0]["image"].endswith("9.2.2@sha256:" + "a" * 64)
+
+
+def test_forwarded_allow_ips(tmp_path):
+    def allowed(values):
+        docs = render(tmp_path, values)
+        return {
+            name: env(d["spec"]).get("FORWARDED_ALLOW_IPS")
+            for (kind, name), d in docs.items()
+            if kind == "Deployment" and d["spec"]["template"]["spec"]["containers"][0]["name"] == "kube-tower"
+        }
+
+    assert allowed({}) == {"kt-kube-tower": "*"}
+    assert allowed({"proxy": {"forwardedAllowIps": "10.42.0.0/16"}}) == {"kt-kube-tower": "10.42.0.0/16"}
+    distributed = allowed({**DISTRIBUTED, "proxy": {"forwardedAllowIps": "10.42.0.0/16"}})
+    assert distributed["kt-kube-tower-ui"] == "10.42.0.0/16"
+    assert distributed["kt-kube-tower-controller"] is None  # no ingress traffic: the image default
+
+
+def test_frame_ancestors(tmp_path):
+    assert app_settings(tmp_path, render(tmp_path, {})).frame_ancestors == []
+    values = {"config": {"frameAncestors": ["https://home.example.com"]}}
+    assert app_settings(tmp_path, render(tmp_path, values)).frame_ancestors == ["https://home.example.com"]
+
+
+def test_metrics_on_a_port_of_their_own(tmp_path):
+    """/metrics of the controller on metrics.port, which the ingress (UI port) does not publish."""
+    docs = render(
+        tmp_path,
+        {
+            "serviceMonitor": {"enabled": True},
+            "networkPolicy": {
+                "enabled": True,
+                "ingress": {
+                    "metricsFrom": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}}]
+                },
+            },
+        },
+    )
+    assert env(docs[("Deployment", "kt-kube-tower")]["spec"])["KUBE_TOWER_METRICS_PORT"] == "9090"
+    ports = {p["name"]: p["port"] for p in docs[("Service", "kt-kube-tower")]["spec"]["ports"]}
+    assert ports == {"http": 80, "metrics": 9090}
+    assert docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["endpoints"][0]["port"] == "metrics"
+    rule = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]["ingress"][1]
+    assert rule["ports"] == [{"port": "metrics", "protocol": "TCP"}] and rule["from"][0]["namespaceSelector"]
+    # Distributed: the controllers only, through their Service
+    docs = render(tmp_path, DISTRIBUTED | {"serviceMonitor": {"enabled": True}})
+    assert [p["name"] for p in docs[("Service", "kt-kube-tower")]["spec"]["ports"]] == ["http"]
+    assert [p["name"] for p in docs[("Service", "kt-kube-tower-controller")]["spec"]["ports"]] == ["http", "metrics"]
+    assert "KUBE_TOWER_METRICS_PORT" not in env(deployment(docs, "ui"))
+    # metrics.port 0: on the UI port, as before
+    docs = render(tmp_path, {"metrics": {"port": 0}, "serviceMonitor": {"enabled": True}})
+    assert "KUBE_TOWER_METRICS_PORT" not in env(docs[("Deployment", "kt-kube-tower")]["spec"])
+    assert docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["endpoints"][0]["port"] == "http"
+
+
+def _proxy_rules(docs):
+    return [r for r in docs[("ClusterRole", "kt-kube-tower")]["rules"] if r.get("resources") == ["services/proxy"]]
+
+
+def test_krr_service_proxy(tmp_path):
+    """services/proxy only when krr reaches the Prometheus of this cluster through the API server, limited
+    to krr.serviceProxy.resourceNames when given."""
+    krr = {"enabled": True}
+    assert _proxy_rules(render(tmp_path, {"krr": krr})) == [
+        {"apiGroups": [""], "resources": ["services/proxy"], "verbs": ["get", "create"]}
+    ]
+    names = ["kube-prometheus-stack-prometheus:9090"]
+    docs = render(tmp_path, {"krr": krr | {"serviceProxy": {"resourceNames": names}}})
+    assert _proxy_rules(docs) == [
+        {"apiGroups": [""], "resources": ["services/proxy"], "resourceNames": names, "verbs": ["get", "create"]}
+    ]
+    assert _proxy_rules(render(tmp_path, {"krr": krr | {"serviceProxy": {"enabled": False}}})) == []
+
+    def with_prometheus(*entries):
+        return render(tmp_path, {"krr": krr, "config": {"resources": {"prometheus": list(entries)}}})
+
+    url = "http://kube-prometheus-stack-prometheus.monitoring:9090"
+    assert _proxy_rules(with_prometheus({"url": url})) == []  # every cluster (default clusters ["*"])
+    assert _proxy_rules(with_prometheus({"clusters": ["in-*"], "url": url})) == []
+    assert _proxy_rules(with_prometheus({"clusters": ["prod-*"], "url": url})) != []  # not this cluster
+    # The first entry matching the cluster wins: found in the cluster, then a url for the others
+    assert _proxy_rules(with_prometheus({"clusters": ["in-cluster"]}, {"url": url})) != []
+
+
+def test_valkey_password_generated_by_the_controller(tmp_path):
+    """The chart's Valkey with no password given: the controller creates the Secret of a random one, Valkey
+    waits for it, every kube-tower pod reads it from a mounted file."""
+    docs = render(tmp_path, DISTRIBUTED)
+    secret = "kt-kube-tower-redis"
+    assert ("Secret", secret) not in docs  # created at run time, not by Helm (nothing to compare for ArgoCD)
+    valkey = docs[("Deployment", "kt-kube-tower-valkey")]["spec"]["template"]["spec"]["containers"][0]
+    assert "--requirepass" in valkey["args"]
+    assert valkey["env"][0]["valueFrom"]["secretKeyRef"]["name"] == secret
+    for group in ("controller", "ui", "worker", "trivy"):
+        spec = deployment(docs, group)["template"]["spec"]
+        assert env(deployment(docs, group))["KUBE_TOWER_REDIS_PASSWORD_FILE"] == "/etc/kube-tower/redis/password"
+        assert "KUBE_TOWER_REDIS_PASSWORD" not in env(deployment(docs, group))
+        volume = next(v for v in spec["volumes"] if v["name"] == "redis-password")
+        assert volume["secret"] == {"secretName": secret, "optional": True}
+        # only the controller creates it
+        assert ("KUBE_TOWER_REDIS_PASSWORD_SECRET" in env(deployment(docs, group))) == (group == "controller")
+    role = docs[("Role", "kt-kube-tower-redis")]["rules"]
+    assert {"apiGroups": [""], "resources": ["secrets"], "resourceNames": [secret], "verbs": ["get"]} in role
+    assert ("RoleBinding", "kt-kube-tower-redis") in docs
+    assert app_settings(tmp_path, docs).redis.password_file == ""  # given by env vars, not the config file
+
+    # A password given: no generation
+    docs = render(tmp_path, DISTRIBUTED | {"redis": {"valkey": {"enabled": True}, "password": "s3cret"}})
+    assert ("Role", "kt-kube-tower-redis") not in docs and ("Secret", secret) in docs
+    assert "KUBE_TOWER_REDIS_PASSWORD_FILE" not in env(deployment(docs, "ui"))
+    assert env(deployment(docs, "ui"))["KUBE_TOWER_REDIS_PASSWORD"]["secretKeyRef"]["name"] == secret
+    # generatePassword false: no password, as before
+    docs = render(tmp_path, DISTRIBUTED | {"redis": {"valkey": {"enabled": True, "generatePassword": False}}})
+    assert ("Role", "kt-kube-tower-redis") not in docs
+    assert (
+        "--requirepass" not in docs[("Deployment", "kt-kube-tower-valkey")]["spec"]["template"]["spec"]["containers"][0]["args"]
+    )
+
+
+def test_valkey_network_policy_by_default(tmp_path):
+    """Only the kube-tower pods reach the chart's Valkey, even with networkPolicy.enabled false."""
+    docs = render(tmp_path, DISTRIBUTED)
+    policy = docs[("NetworkPolicy", "kt-kube-tower-valkey")]["spec"]
+    assert policy["podSelector"]["matchLabels"]["app.kubernetes.io/name"] == "kube-tower-valkey"
+    assert policy["ingress"][0]["from"] == [
+        {"podSelector": {"matchLabels": {"app.kubernetes.io/name": "kube-tower", "app.kubernetes.io/instance": "kt"}}}
+    ]
+    assert ("NetworkPolicy", "kt-kube-tower") not in docs  # the others still need networkPolicy.enabled
+    docs = render(tmp_path, DISTRIBUTED | {"redis": {"valkey": {"enabled": True, "networkPolicy": False}}})
+    assert ("NetworkPolicy", "kt-kube-tower-valkey") not in docs

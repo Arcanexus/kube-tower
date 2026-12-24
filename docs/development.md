@@ -4,7 +4,7 @@
 
 ```sh
 python -m venv .venv && . .venv/bin/activate
-pip install -r src/requirements.txt -r tests/requirements.txt
+pip install --require-hashes -r src/requirements.txt && pip install -r tests/requirements.txt
 
 # Scans the cluster of your current kubeconfig context
 cat > dev-config.yaml <<'YAML'
@@ -119,6 +119,23 @@ site/                  product website (plain HTML, CSS and JS), published on Gi
 | `release.yml` | tags | checks the tag, creates the GitHub Release (pre-release for `-rc.N`) with the notes of the CHANGELOG (`.github/scripts/release.py`) |
 | `pages.yml` | push on `main` changing `site/`, `docs/images/` or the icons | publishes the product website on GitHub Pages: https://arcanexus.github.io/kube-tower/ |
 | `wiki.yml` | push on `main` that changes `docs/` | publishes `docs/` to the [wiki](https://github.com/Arcanexus/kube-tower/wiki) |
+
+## Dependencies
+
+- `src/requirements.in` lists the direct dependencies, `src/requirements.txt` is the lock: every package,
+  transitive ones included, with the hashes of its files. The image and the CI install it with
+  `--require-hashes`, so a file changed on PyPI fails the build. After a change of `requirements.in`:
+
+  ```sh
+  uv pip compile src/requirements.in --universal --generate-hashes --python-version 3.15 -o src/requirements.txt
+  ```
+
+- The base image of the `Dockerfile` is pinned by digest (`python:3.15-alpine@sha256:…`); Dependabot
+  updates the tag and the digest together.
+- The side images of the chart (Valkey, Dex, ntfy, Trivy, krr) are pinned by digest in
+  `kube-tower.imageDigests` (`_helpers.tpl`), for their default tag only. When a tag changes in
+  `values.yaml`, put its digest there (`docker buildx imagetools inspect <image>:<tag>`, the `Digest` line):
+  `test_default_side_images_pinned_by_digest` fails otherwise.
 
 ## Documentation
 
