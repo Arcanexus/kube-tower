@@ -1850,3 +1850,48 @@ def test_summary_api_for_dashboards():
     assert every["images"] == summarize(scanner.snapshot).images_total >= data["images"]
     one = client.get("/api/summary?cluster=nope").json()
     assert one["images"] == 0 and one["clusters"] == 0
+
+
+def test_metrics_on_a_port_of_their_own(monkeypatch, tmp_path):
+    """settings.metricsPort: /metrics served by a second server (no login), not by the app any more."""
+    import httpx
+
+    from kube_tower.web.metrics import start_metrics_server
+
+    monkeypatch.setenv("KUBE_TOWER_METRICS_PORT", "9123")
+    config = tmp_path / "config.yaml"
+    config.write_text("{}")
+    from kube_tower.config import load_settings
+
+    settings = load_settings(str(config))
+    assert settings.metrics_port == 9123
+    client = TestClient(create_app(settings, FakeScanner(), background=False))
+    assert client.get("/metrics").status_code == 404 and client.get("/healthz").status_code == 200
+
+    app = create_app(Settings(), FakeScanner(), background=False)
+    server, thread = start_metrics_server(app.state.backend, [], 0, "127.0.0.1")
+    try:
+        body = httpx.get(f"http://127.0.0.1:{server.server_port}/metrics").text
+        assert "kube_tower_image_outdated" in body
+    finally:
+        server.shutdown()
+    thread.join(5)
+
+
+def test_metrics_server_started_with_the_app(monkeypatch):
+    import kube_tower.web.metrics as metrics_module
+
+    started = []
+
+    class Server:
+        def shutdown(self):
+            started.append("stopped")
+
+    monkeypatch.setattr(
+        metrics_module, "start_metrics_server", lambda backend, mutes, port: started.append(port) or (Server(), None)
+    )
+    settings = Settings()
+    settings.metrics_port = 9123
+    with TestClient(create_app(settings, FakeScanner(), background=False)):
+        assert started == [9123]
+    assert started == [9123, "stopped"]

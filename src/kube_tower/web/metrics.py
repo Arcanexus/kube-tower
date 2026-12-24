@@ -15,7 +15,7 @@ from collections import Counter
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, generate_latest, start_http_server
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from prometheus_client.registry import Collector
 
@@ -392,6 +392,13 @@ class SnapshotCollector(Collector):
         muted.add_metric(["chart"], sum(1 for c in snap.charts for d in (c, *(d for _, d in c.walk())) if d.muted))
         muted.add_metric(["vulnerability"], sum(len(r.vulnerabilities.muted) for r in snap.images if r.vulnerabilities))
         return muted
+
+
+def start_metrics_server(backend, mutes, port: int, addr: str = "0.0.0.0"):  # noqa: S104 - the pod's own port
+    """A second HTTP server serving only /metrics (settings.metricsPort), in a thread: (server, thread)."""
+    registry = CollectorRegistry(auto_describe=False)
+    registry.register(SnapshotCollector(backend, mutes))
+    return start_http_server(port, addr, registry)
 
 
 @router.get("/metrics", include_in_schema=False)

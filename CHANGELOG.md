@@ -34,6 +34,14 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- `/metrics` on a port of its own on the controller (Helm value `metrics.port`, `9090`, setting `metricsPort`,
+  `KUBE_TOWER_METRICS_PORT`), without login and not published by the ingress: with `auth.metricsPublic: true`
+  (the default), the whole inventory (clusters, workloads, images, vulnerabilities) was readable without login
+  through the ingress. The ServiceMonitor scrapes the new port; `networkPolicy.ingress.metricsFrom` says who
+  may reach it. `metrics.port: 0` keeps `/metrics` on the UI port.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

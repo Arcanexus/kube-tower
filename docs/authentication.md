@@ -309,8 +309,10 @@ curl -u alice:$PASSWORD https://kube-tower.example.com/api/snapshot
 ```
 
 Without a session, an API key nor Basic auth, the API answers `401`. The health probes (`/healthz`,
-`/readyz`, `/leaderz`) are always open. `/metrics` stays open for Prometheus; with
-`metricsPublic: false` it needs the Basic auth of a local account (`basicAuth` of the
+`/readyz`, `/leaderz`) are always open. The chart serves `/metrics` on the `metrics` port of the
+controller (`metrics.port`, `9090`), without login and not published by the ingress. With
+`metrics.port: 0`, `/metrics` is on the UI port and stays open for Prometheus; with
+`metricsPublic: false` it then needs the Basic auth of a local account (`basicAuth` of the
 ServiceMonitor). `/api/summary`, the counters for [home dashboards](dashboards.md), needs a login like
 the rest of the API (an API key, typically); `summaryPublic: true` opens it.
 

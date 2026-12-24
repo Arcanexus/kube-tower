@@ -175,7 +175,13 @@ def create_app(
             scanner.runner.loop = asyncio.get_running_loop()
         watch = lambda: watch_event_loop(ui="ui" in roles)  # noqa: E731
         tasks = [asyncio.create_task(run()) for run in [*runs, watch]] if background else []
+        server = None
+        if "controller" in roles and settings.metrics_port:
+            server, _ = metrics.start_metrics_server(app.state.backend, settings.mutes, settings.metrics_port)
+            logging.getLogger(__name__).info("/metrics served on port %s", settings.metrics_port)
         yield
+        if server is not None:
+            server.shutdown()
         for task in tasks:
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -189,7 +195,8 @@ def create_app(
     app.state.election = election if "controller" in roles and settings.internal.leader_election else None
     if "controller" in roles:
         app.state.scanner, app.state.administration = scanner, administration
-        app.include_router(metrics.router)  # the metrics of the snapshot: once, from the controller
+        if not settings.metrics_port:  # else on a port of their own (lifespan)
+            app.include_router(metrics.router)  # the metrics of the snapshot: once, from the controller
     if "ui" in roles:
         app.include_router(api.router)
         ui.mount(app)

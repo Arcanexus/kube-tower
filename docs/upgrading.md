@@ -27,6 +27,11 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
+- `/metrics` moves to a port of its own on the controller, `metrics` (`9090`, `metrics.port`), without
+  login, which the ingress does not publish: before, the whole inventory was readable without login
+  through the ingress. The ServiceMonitor follows. A static scrape configuration must target port `9090`
+  (or the `metrics` port of the Service), or set `metrics.port: 0` to keep `/metrics` on the UI port. With
+  `networkPolicy.enabled`, allow Prometheus with `networkPolicy.ingress.metricsFrom`.
 - From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
   [verify them](supply-chain.md) before deploying, or in an admission policy.
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set

@@ -43,7 +43,7 @@ The full list with comments is the chart's
 | `auth.oidc.name` / `.scopes` / `.usernameClaim` / `.groupsClaim` / `.caFile` | `SSO` / `openid profile email groups` / `preferred_username` / `groups` / `""` | Login button, claims, private CA |
 | `dex.enabled` / `.name` / `.connectors` / `.env` / `.envFrom` | `false` / `Dex` / `[]` / `[]` / `[]` | Dex served by kube-tower on `<auth.url>api/dex`, like ArgoCD, see [authentication](authentication.md#dex-of-the-chart) |
 | `dex.image` / `.resources` / `.nodeSelector` / `.tolerations` / `.affinity` | `ghcr.io/dexidp/dex:v2.46.1` / 10m CPU, 32Mi | Dex pod |
-| `auth.sessionDuration` / `.metricsPublic` | `24h` / `true` | Session length; `/metrics` open for Prometheus or behind the login |
+| `auth.sessionDuration` / `.metricsPublic` | `24h` / `true` | Session length; with `metrics.port: 0`, `/metrics` open for Prometheus or behind the login |
 | `auth.apiKeys` | `[]` | API keys for scripts and home dashboards: `name`, `role`, `existingSecret`, `key` (default `apiKey`), `expires` (optional), see [authentication](authentication.md#api-keys) |
 | `auth.summaryPublic` | `false` | `/api/summary` behind the login (an API key...) or open for home dashboards |
 | `notifications.events` / `.maxLines` / `.url` | `[cluster-unreachable, cve-critical-fixable, update-major]` / `10` / `""` | What a scan tells on ntfy when it is new, lines per kind, link of the messages (empty: `auth.url`), see [notifications](notifications.md) |
@@ -56,6 +56,7 @@ The full list with comments is the chart's
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / `""` / `{}` | ServiceAccount |
 | `service.type` / `service.port` | `ClusterIP` / `80` | Service |
 | `ingress.*` | disabled | Standard ingress settings |
+| `metrics.port` | `9090` | Port of the controller serving `/metrics` without login, not published by the ingress (port `metrics` of the Service, scraped by the ServiceMonitor); `0`: `/metrics` on the UI port |
 | `serviceMonitor.enabled` / `.interval` / `.scrapeTimeout` | `false` / `5m` / `""` | Prometheus operator ServiceMonitor (`honorLabels: true`) |
 | `serviceMonitor.labels` / `.metricRelabelings` | `{}` / `[]` | Extra labels (e.g. `release: kube-prometheus-stack`) and relabelings |
 | `grafanaDashboard.enabled` | `false` | ConfigMap holding the [Grafana dashboard](metrics.md#grafana-dashboard) |
@@ -85,5 +86,6 @@ The full list with comments is the chart's
 | `extraInitContainers`, `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Added to the kube-tower pod, e.g. to copy an [exec plugin](clusters.md#managed-clusters-eks-gke-aks-exec-plugins) |
 | `podSecurityContext`, `securityContext` | non-root, read-only root FS | Hardened by default |
 | `networkPolicy.enabled` | `false` | NetworkPolicies of the kube-tower pod (with the egress to the ntfy of the chart), the Trivy server, krr, Dex and Valkey, see [network policies](network.md#network-policies) |
-| `networkPolicy.ingress.from` | `[]` (any pod) | Who may reach the UI, API and `/metrics` (port `http` only) |
+| `networkPolicy.ingress.from` | `[]` (any pod) | Who may reach the UI and API (port `http`) |
+| `networkPolicy.ingress.metricsFrom` | `[]` (any pod) | Who may reach `/metrics` (port `metrics`, Prometheus) |
 | `networkPolicy.egress.ports` / `.to` / `.extra` | `443`, `6443` / anywhere / `[]` | What kube-tower may reach besides DNS and the Trivy server |
