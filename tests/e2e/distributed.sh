@@ -60,7 +60,7 @@ snapshot() { fetch deploy/"$RELEASE"-ui http://127.0.0.1:8080/api/snapshot; }
 scanned() { snapshot | jq -e '.finished_at != null and (.images | length) > 0'; }
 vulnerabilities_scanned() { snapshot | jq -e '.vulnerabilities_finished_at != null'; }
 holder() { kubectl -n "$NS" get lease "$RELEASE"-controller -o jsonpath='{.spec.holderIdentity}'; }
-# The controller Service (its /metrics) reaches the pod of the active controller only (labelled by it)
+# The controller Service (its /metrics, port 9090) reaches the pod of the active controller only (labelled by it)
 active_endpoint() {
     [ "$(kubectl -n "$NS" get pods -l kube-tower.arcanexus.com/active-controller=true -o name)" = "pod/$(holder)" ] &&
         [ "$(kubectl -n "$NS" get endpoints "$RELEASE"-controller -o json | jq '[.subsets[]?.addresses[]?] | length')" = "1" ]
@@ -106,7 +106,7 @@ done
 # The pages answer, and the metrics come from the controller
 # grep reads all of a page (no -q): with pipefail, a fetch cut short by `grep -q` fails with SIGPIPE (141)
 fetch deploy/"$RELEASE"-ui http://127.0.0.1:8080/ | grep kube-tower >/dev/null
-fetch deploy/"$RELEASE"-ui http://"$RELEASE"-controller:8080/metrics | grep kube_tower_image_outdated >/dev/null
+fetch deploy/"$RELEASE"-ui http://"$RELEASE"-controller:9090/metrics | grep kube_tower_image_outdated >/dev/null
 
 log "every pod tells it is there and ships its log lines"
 pods() { kubectl -n "$NS" get pods -l 'app.kubernetes.io/component in (controller,ui,worker,trivy)' -o jsonpath='{.items[*].metadata.name}'; }

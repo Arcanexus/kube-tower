@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from kubernetes import client
 
 from kube_tower import main as main_module
-from kube_tower.auth import COOKIE, Authenticator, User, ensure_secret
+from kube_tower.auth import COOKIE, Authenticator, LoginThrottle, User, ensure_secret
 from kube_tower.config import PERMISSIONS, ApiKey, AuthSettings, LocalUser, RoleSettings, Settings, check_auth, load_settings
 from kube_tower.main import create_app, keep_auth_secret
 from kube_tower.web import login as login_module
@@ -463,3 +463,53 @@ def test_client_address_not_taken_from_a_forged_header(secret_dir, caplog):
     c, _ = _client(_settings(secret_dir))
     c.post("/login", data={"username": "admin", "password": "wrong"}, headers={"X-Forwarded-For": "6.6.6.6"})
     assert "failed login for 'admin' from testclient" in caplog.text and "6.6.6.6" not in caplog.text
+def test_security_headers_on_the_login_answers(secret_dir):
+    c, _ = _client(_settings(secret_dir))
+    for resp in (c.get("/", follow_redirects=False), c.get("/api/snapshot"), c.get("/login")):
+        assert resp.headers["x-frame-options"] == "DENY", resp.status_code
+
+
+def test_login_throttle():
+    throttle = LoginThrottle()
+    for i in range(4):
+        throttle.failed("admin", now=100 + i)
+    assert throttle.locked("admin", now=104) == 0
+    throttle.failed("admin", now=104)
+    assert throttle.locked("admin", now=105) == pytest.approx(295)  # until the 1st failure is 5 min old
+    assert throttle.locked("other", now=105) == 0
+    assert throttle.locked("admin", now=401) == 0
+    throttle.failed("admin", now=401)
+    assert throttle.locked("admin", now=402) == 0  # 4 failures left in the last 5 minutes
+    throttle.succeeded("admin")
+    assert throttle.locked("admin", now=402) == 0 and "admin" not in throttle._failures
+    # Guesses of many names do not fill the memory
+    throttle.MAX_ACCOUNTS = 3
+    for name in "abcde":
+        throttle.failed(name, now=500)
+    assert len(throttle._failures) == 3
+    throttle.failed("f", now=1000)  # the old ones are forgotten first
+    assert list(throttle._failures) == ["f"]
+
+
+def test_account_locked_after_failed_logins(secret_dir, monkeypatch, caplog):
+    monkeypatch.setattr(login_module, "FAILED_LOGIN_DELAY", 0)
+    c, _ = _client(_settings(secret_dir))
+    for _ in range(LoginThrottle.MAX_FAILURES):
+        assert _login(c, "admin", "guess").status_code == 401
+    # Locked: even the right password is refused, without being checked
+    r = _login(c, "admin", "s3cret")
+    assert r.status_code == 429 and "Too many failed logins for this account: try again in 5 minute(s)" in r.text
+    assert "login of 'admin' from testclient refused: too many failed logins" in caplog.text
+    basic = {"Authorization": "Basic " + base64.b64encode(b"admin:s3cret").decode()}
+    r = c.get("/api/snapshot", headers=basic)
+    assert r.status_code == 429 and r.headers["Retry-After"] == "300" and "too many failed logins" in r.json()["detail"]
+
+
+def test_basic_auth_failures_lock_the_account(secret_dir, monkeypatch, caplog):
+    c, _ = _client(_settings(secret_dir))
+    wrong = {"Authorization": "Basic " + base64.b64encode(b"admin:guess").decode()}
+    for _ in range(LoginThrottle.MAX_FAILURES):
+        assert c.get("/api/snapshot", headers=wrong).status_code == 401
+    assert "failed Basic auth for 'admin' from testclient" in caplog.text
+    right = {"Authorization": "Basic " + base64.b64encode(b"admin:s3cret").decode()}
+    assert c.get("/api/snapshot", headers=right).status_code == 429

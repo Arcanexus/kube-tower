@@ -26,9 +26,11 @@ import os
 import uuid
 import zlib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import redis.asyncio as aioredis
+from redis.credentials import CredentialProvider
 from redis.exceptions import ResponseError
 
 from kube_tower.config import Settings
@@ -37,6 +39,10 @@ log = logging.getLogger(__name__)
 
 DATA = b"data"  # the field of a stream message holding its payload
 REPLY_TTL = 60  # seconds a reply waits for the UI that asked
+# Largest payload once decompressed: a message forged by someone who can write to Valkey must not fill the memory
+# of the process that reads it (a few KB of zlib can expand to gigabytes). A snapshot of thousands of images
+# weighs tens of MB.
+MAX_UNPACKED = 512 * 1024 * 1024
 SOCKET_TIMEOUT = 60.0  # seconds: longer than any blocking read (BLOCK / BLPOP) of the processes
 
 
@@ -88,8 +94,19 @@ def pack(value: Any) -> bytes:
     return zlib.compress(json.dumps(value).encode())
 
 
+def inflate(data: bytes, limit: int = MAX_UNPACKED) -> bytes:
+    """zlib data decompressed, refused (ValueError) when it would exceed `limit` bytes."""
+    decompressor = zlib.decompressobj()
+    out = decompressor.decompress(data, limit + 1)
+    if len(out) > limit:
+        raise ValueError(f"payload larger than {limit} bytes once decompressed: refused")
+    if not decompressor.eof:
+        raise ValueError("truncated payload")
+    return out
+
+
 def unpack(data: bytes) -> Any:
-    return json.loads(zlib.decompress(data))
+    return json.loads(inflate(data))
 
 
 class Bus:
@@ -262,6 +279,46 @@ class Bus:
         return {_text(k)[start:]: v for k, v in zip(keys, values, strict=True) if v is not None}
 
 
+class PasswordFile(CredentialProvider):
+    """The Valkey password read from a file at each new connection: the Secret the controller creates is
+    mounted by the kubelet a minute or so after it appears, and the connections opened meanwhile use
+    `fallback` (the value the controller of this process read from the Kubernetes API), or no password."""
+
+    def __init__(self, path: str):
+        self.path = path
+        self.fallback = ""
+
+    def password(self) -> str:
+        try:
+            if value := Path(self.path).read_text().strip():
+                return value
+        except OSError:
+            pass
+        return self.fallback
+
+    def get_credentials(self) -> tuple[str] | tuple[()]:
+        password = self.password()
+        return (password,) if password else ()
+
+
+# The password file of the process, shared by its connections (the bus and the snapshot store)
+_password_files: dict[str, PasswordFile] = {}
+
+
+def password_file(path: str) -> PasswordFile:
+    return _password_files.setdefault(path, PasswordFile(path))
+
+
+def password_options(settings: Settings) -> dict[str, Any]:
+    """The password options of a Redis client: the env var redis.passwordEnv, else the file redis.passwordFile
+    (re-read at each new connection), else none. A password in the URL wins over both."""
+    if password := os.environ.get(settings.redis.password_env):
+        return {"password": password}
+    if settings.redis.password_file:
+        return {"credential_provider": password_file(settings.redis.password_file)}
+    return {}
+
+
 def connect(settings: Settings) -> Bus:
     """The bus of settings.redis (redis.url set). Connects at the first command."""
     options: dict[str, Any] = {
@@ -269,7 +326,6 @@ def connect(settings: Settings) -> Bus:
         "socket_connect_timeout": 10,
         "socket_keepalive": True,
         "health_check_interval": 30,
+        **password_options(settings),
     }
-    if password := os.environ.get(settings.redis.password_env):
-        options["password"] = password  # a password in the URL wins
     return Bus(aioredis.Redis.from_url(settings.redis.url, **options), settings.redis.key_prefix)

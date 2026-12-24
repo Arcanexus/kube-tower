@@ -20,6 +20,8 @@ The full list with comments is the chart's
 | `redis.valkey.persistence.enabled` | `false` | A PersistentVolumeClaim for that volume (else an `emptyDir`: a new Valkey pod starts empty, the controller writes its copy again); the Deployment then uses the `Recreate` strategy |
 | `redis.valkey.persistence.volumePermissions.enabled` | `false` | An init container (root, capabilities `CHOWN` and `FOWNER` only) that gives the volume to `podSecurityContext.runAsUser` before Valkey starts: for storage ignoring `fsGroup`, such as NFS (`Can't open or create append-only dir … Permission denied`) |
 | `redis.valkey.persistence.existingClaim` / `.size` / `.storageClass` / `.accessModes` | `""` / `1Gi` / `""` (default class) / `[ReadWriteOnce]` | An existing claim, or the one the chart creates (kept on uninstall, `helm.sh/resource-policy: keep`) |
+| `redis.valkey.generatePassword` | `true` | No password given (`redis.existingSecret`, `redis.password`): the controller creates the Secret `<release>-redis` with a random password (Role `get` on it and `create` on Secrets), read by Valkey and every kube-tower pod |
+| `redis.valkey.networkPolicy` | `true` | A NetworkPolicy letting only the kube-tower pods reach Valkey, even with `networkPolicy.enabled` off |
 | `redis.valkey.image` / `.port` / `.resources` | `docker.io/valkey/valkey:9.2.2` / `6379` / 20m CPU, 64Mi | Valkey settings |
 | `redis.url` | `""` | An existing Redis / Valkey instead (`redis://` or `rediss://`) |
 | `redis.existingSecret` / `.passwordKey` / `.password` | `""` / `password` / `""` | Optional Redis password, also set on the chart's Valkey |
@@ -30,9 +32,12 @@ The full list with comments is the chart's
 | `registries.existingSecret` | `""` | A `kubernetes.io/dockerconfigjson` Secret |
 | `registries.dockerConfigJson` | `{}` | Content of a `kubernetes.io/dockerconfigjson` Secret the chart creates |
 | `registries.ca.existingConfigMap` / `.key` / `.pem` | `""` / `ca.crt` / `""` | CA certificates of internal registries, trusted by kube-tower and Trivy, see [registries](registries.md#tls-private-cas-and-insecure-registries) |
+| `config.frameAncestors` | `[]` | Origins allowed to show kube-tower in an iframe (a dashboard); empty: none (`X-Frame-Options: DENY`), see [API](api.md) |
 | `config.registries.useImagePullSecrets` | `false` | Reuse the image pull secrets of the workloads (adds `get` on secrets to the ClusterRole), see [registries](registries.md#reusing-the-image-pull-secrets) |
 | `git.existingSecret` / `git.secretKey` | `""` / `token` | Existing Secret with a token for private git repositories holding charts or Helm value files (`$values/...`). Mounted as a file re-read at each request: a short-lived token rotated in the Secret (e.g. a GitHub App installation token from the External Secrets `GithubAccessToken` generator) is used without a restart |
 | `git.token` | `""` | The same token inline, the chart creates the Secret |
+| `git.tokenHosts` | `[]` | Hosts (keys of `config.git.rawUrlTemplates`) this token is sent to, e.g. `[github.com]`. Empty: every host, a GitHub token then also goes to gitlab.com (kube-tower logs a warning) |
+| `git.hosts` | `[]` | A token of its own per git host: `host`, `existingSecret`, `secretKey` (`token`); wins over `git.existingSecret` for its host |
 | `auth.enabled` | `true` | Login on the UI and the API, see [authentication](authentication.md) |
 | `auth.admin` / `.users` / `.anonymousRole` | `true` / `[]` / `""` | Built-in `admin` account, local accounts (`name`, `role`, `existingSecret`, `passwordKey`), role of the visitors not logged in |
 | `auth.roles` | `{}` | Roles besides `readonly` and `admin`: `{name: {permissions: [...], clusters: [...]}}`, see [RBAC](rbac.md) |
@@ -43,7 +48,7 @@ The full list with comments is the chart's
 | `auth.oidc.name` / `.scopes` / `.usernameClaim` / `.groupsClaim` / `.caFile` | `SSO` / `openid profile email groups` / `preferred_username` / `groups` / `""` | Login button, claims, private CA |
 | `dex.enabled` / `.name` / `.connectors` / `.env` / `.envFrom` | `false` / `Dex` / `[]` / `[]` / `[]` | Dex served by kube-tower on `<auth.url>api/dex`, like ArgoCD, see [authentication](authentication.md#dex-of-the-chart) |
 | `dex.image` / `.resources` / `.nodeSelector` / `.tolerations` / `.affinity` | `ghcr.io/dexidp/dex:v2.46.1` / 10m CPU, 32Mi | Dex pod |
-| `auth.sessionDuration` / `.metricsPublic` | `24h` / `true` | Session length; `/metrics` open for Prometheus or behind the login |
+| `auth.sessionDuration` / `.metricsPublic` | `24h` / `true` | Session length; with `metrics.port: 0`, `/metrics` open for Prometheus or behind the login |
 | `auth.apiKeys` | `[]` | API keys for scripts and home dashboards: `name`, `role`, `existingSecret`, `key` (default `apiKey`), `expires` (optional), see [authentication](authentication.md#api-keys) |
 | `auth.summaryPublic` | `false` | `/api/summary` behind the login (an API key...) or open for home dashboards |
 | `notifications.events` / `.maxLines` / `.url` | `[cluster-unreachable, cve-critical-fixable, update-major]` / `10` / `""` | What a scan tells on ntfy when it is new, lines per kind, link of the messages (empty: `auth.url`), see [notifications](notifications.md) |
@@ -57,6 +62,7 @@ The full list with comments is the chart's
 | `service.type` / `service.port` | `ClusterIP` / `80` | Service |
 | `ingress.*` | disabled | Standard ingress settings |
 | `proxy.forwardedAllowIps` | `*` | Addresses or CIDRs (comma-separated) allowed to set `X-Forwarded-Proto` / `X-Forwarded-For`: the ingress controller pods, e.g. the pod CIDR, see [network](network.md#behind-an-ingress) |
+| `metrics.port` | `9090` | Port of the controller serving `/metrics` without login, not published by the ingress (port `metrics` of the Service, scraped by the ServiceMonitor); `0`: `/metrics` on the UI port |
 | `serviceMonitor.enabled` / `.interval` / `.scrapeTimeout` | `false` / `5m` / `""` | Prometheus operator ServiceMonitor (`honorLabels: true`) |
 | `serviceMonitor.labels` / `.metricRelabelings` | `{}` / `[]` | Extra labels (e.g. `release: kube-prometheus-stack`) and relabelings |
 | `grafanaDashboard.enabled` | `false` | ConfigMap holding the [Grafana dashboard](metrics.md#grafana-dashboard) |
@@ -77,6 +83,8 @@ The full list with comments is the chart's
 | `krr.port` / `.concurrency` | `8080` / `2` | Port of the krr Service; clusters analysed at the same time |
 | `krr.resources` | 100m CPU / 512Mi requests, 2Gi memory limit | krr pod resources (krr loads the history of every container of a cluster) |
 | `krr.extraEnv` | `[]` | e.g. `CERTIFICATE` (base64 PEM) to trust the private CA of a Prometheus |
+| `krr.serviceProxy.enabled` | `true` | `services/proxy` on the local cluster, for the Prometheus krr finds there; left out when the `config.resources.prometheus` entry of that cluster gives a `url` |
+| `krr.serviceProxy.resourceNames` | `[]` | Limit `services/proxy` to these Services, as krr names them (`<service>:<port>`, e.g. `kube-prometheus-stack-prometheus:9090`); empty: every Service of the cluster |
 | `krr.networkPolicy.egressPorts` | `9090/TCP` | Ports of Prometheus reached directly, besides `networkPolicy.egress.ports` |
 | `krr.nodeSelector` / `.tolerations` / `.affinity` | | krr pod scheduling |
 | `config.resources.*` | see [configuration](configuration.md#resources-krr) | krr strategy and options, namespaces, interval, Prometheus per cluster |
@@ -86,5 +94,6 @@ The full list with comments is the chart's
 | `extraInitContainers`, `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Added to the kube-tower pod, e.g. to copy an [exec plugin](clusters.md#managed-clusters-eks-gke-aks-exec-plugins) |
 | `podSecurityContext`, `securityContext` | non-root, read-only root FS | Hardened by default |
 | `networkPolicy.enabled` | `false` | NetworkPolicies of the kube-tower pod (with the egress to the ntfy of the chart), the Trivy server, krr, Dex and Valkey, see [network policies](network.md#network-policies) |
-| `networkPolicy.ingress.from` | `[]` (any pod) | Who may reach the UI, API and `/metrics` (port `http` only) |
+| `networkPolicy.ingress.from` | `[]` (any pod) | Who may reach the UI and API (port `http`) |
+| `networkPolicy.ingress.metricsFrom` | `[]` (any pod) | Who may reach `/metrics` (port `metrics`, Prometheus) |
 | `networkPolicy.egress.ports` / `.to` / `.extra` | `443`, `6443` / anywhere / `[]` | What kube-tower may reach besides DNS and the Trivy server |

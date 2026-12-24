@@ -108,6 +108,8 @@ git:
     gitlab.com: https://gitlab.com/{owner}/{repo}/-/raw/{ref}/{path}
   tokenEnv: GIT_TOKEN
   tokenFile: ""               # or a file (mounted Secret) re-read at each request, wins over tokenEnv
+  tokenHosts: []              # hosts the token is sent to, e.g. [github.com]; empty: every host (a warning is logged)
+  tokenFiles: {}              # a token of its own per host: {gitlab.com: /etc/kube-tower/git-hosts/0/token}
 internal:                      # between the processes, when the roles run apart
   taskTimeout: 30m             # a task not answered by then is given to another process
   batchSize: 50                # images or charts per task: a scan is shared by the worker and trivy processes
@@ -117,6 +119,8 @@ internal:                      # between the processes, when the roles run apart
 redis:                         # Redis / Valkey: required when the roles are apart, optional otherwise
   url: ""                      # redis://host:6379/0 or rediss:// (TLS); empty: the snapshot stays in memory
   passwordEnv: KUBE_TOWER_REDIS_PASSWORD
+  passwordFile: ""             # ...or a file holding it, re-read at each new connection (a mounted Secret)
+  passwordSecret: ""           # controller: create this Secret with a random password (key password) when missing
   key: kube-tower:snapshot     # change it when several installations share one Redis
   keyPrefix: kube-tower        # prefix of the keys of the distributed mode; change it likewise
 auth:                          # login on the UI and the API, see authentication.md
@@ -128,7 +132,7 @@ auth:                          # login on the UI and the API, see authentication
   sessionDuration: 24h
   secretName: kube-tower-auth  # admin.password and session.key, created with random values when missing
   secretDir: /etc/kube-tower/auth
-  metricsPublic: true          # false: /metrics needs the Basic auth of a local account
+  metricsPublic: true          # false: /metrics on the UI port needs the Basic auth of a local account
   summaryPublic: false         # true: /api/summary open without login (see dashboards.md)
   apiKeys: []                  # API keys: name, role, keyFile or keyEnv, expires, see authentication.md#api-keys
   url: ""                      # URL users open kube-tower with (needed by the SSO)
@@ -144,13 +148,15 @@ notifications:                 # one ntfy message per scan with what is new, see
   events: [cluster-unreachable, cve-critical-fixable, update-major]   # also cve-critical, cve-high-fixable, update-minor
   maxLines: 10                 # lines of each kind in a message
   targets: []                  # name, url (ntfy server), topic, tokenFile (set by the chart from existingSecret)
+frameAncestors: []             # origins allowed to show kube-tower in an iframe (CSP frame-ancestors); empty: none
+metricsPort: 0                 # >0: /metrics on a port of its own (the chart sets 9090, metrics.port), not on the UI port
 mutes: []                      # updates and vulnerabilities accepted for now: image or chart + version, or cve; reason, expires, see muting.md
 ```
 
 Durations (`refreshInterval`, `timeout`, `rescanInterval`…) accept `30s`, `15m`, `6h`, `1d` or seconds.
 
 Environment overrides: `KUBE_TOWER_LOG_LEVEL`, `KUBE_TOWER_REFRESH_INTERVAL`, `KUBE_TOWER_ROLES`
-(comma-separated), `KUBE_TOWER_REDIS_URL`, `KUBE_TOWER_REDIS_KEY_PREFIX`.
+(comma-separated), `KUBE_TOWER_REDIS_URL`, `KUBE_TOWER_REDIS_KEY_PREFIX`, `KUBE_TOWER_METRICS_PORT`.
 
 `roles` and the `internal` and `redis` sections split kube-tower in processes: see
 [scaling](scaling.md#without-the-chart-the-roles-in-configyaml).
@@ -348,7 +354,8 @@ existing Secrets (ExternalSecrets, Sealed Secrets) outside a lab.
 | --- | --- | --- | --- |
 | Registry credentials, one Secret per registry | `registries.credentials[].existingSecret` (+ `usernameKey`, `passwordKey`) | `registries.credentials[].password` (+ `username`) | username / password or token |
 | Registry credentials, several at once | `registries.existingSecret` | `registries.dockerConfigJson` | a `kubernetes.io/dockerconfigjson` Secret |
-| Private git repositories holding charts | `git.existingSecret` / `git.secretKey` | `git.token` | a token |
+| Private git repositories holding charts | `git.existingSecret` / `git.secretKey` (sent to `git.tokenHosts`) | `git.token` | a token |
+| Private git repositories on another host | `git.hosts[].existingSecret` / `.secretKey` | no | the token of that host |
 | Login: admin password and session key | `auth.existingSecret` (keys `admin.password`, `session.key`) | no: created by kube-tower at startup, see [authentication](authentication.md) | random values |
 | OIDC client (SSO) | `auth.oidc.existingSecret` (+ `clientIdKey`, `clientSecretKey`) | no | the client id and the client secret |
 | Passwords of the local accounts | `auth.users[].existingSecret` (+ `passwordKey`) | no | a password |

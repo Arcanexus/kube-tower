@@ -191,9 +191,13 @@ The roles are decided at login: a change of groups applies at the next login (se
 `sessionDuration`). *Log out* closes the kube-tower session, not the one of the provider.
 
 The ID token comes straight from the token endpoint of the provider, over a connection kube-tower
-opens: its issuer, audience, expiry and nonce are checked, the TLS certificate of the provider stands
-for its signature (OpenID Connect Core 3.1.3.7). Use an `https` issuer; a plain `http` one (a Dex
-inside the cluster) is logged as a warning.
+opens: its issuer, audience, expiry and nonce are checked, and its signature with the keys the provider
+publishes (`jwks_uri`, read again when it rotates them) when it is signed with RS256, RS384 or RS512:
+Dex, Authentik, Keycloak, Entra ID, Google and most providers by default. A token signed with another
+algorithm (ES256...) is accepted only from an `https` token endpoint, whose TLS certificate stands for
+the signature (OpenID Connect Core 3.1.3.7), and refused from a plain `http` one (e.g. a Dex inside the
+cluster set to ES256): choose an RS algorithm for the signing key of the provider. A plain `http` issuer
+is logged as a warning.
 
 ### Authentik
 
@@ -298,6 +302,12 @@ the bottom of the sidebar.
 A wrong password is answered after one second, and logged with the name tried and the address of
 the client (from `X-Forwarded-For` when the ingress controller is trusted, see
 [network](network.md#behind-an-ingress)).
+the client (`X-Forwarded-For` behind an ingress). After 5 wrong passwords within 5 minutes, on the login
+page or in the Basic auth of the API, the account is locked until the first of them is 5 minutes old:
+its password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
+A right password clears the count. Each ui pod counts apart, so with `n` ui replicas a guesser gets at
+most `5 × n` tries per 5 minutes. Prefer [API keys](#api-keys) for scripts: they are random and not
+locked.
 
 ## API and metrics
 
@@ -310,8 +320,10 @@ curl -u alice:$PASSWORD https://kube-tower.example.com/api/snapshot
 ```
 
 Without a session, an API key nor Basic auth, the API answers `401`. The health probes (`/healthz`,
-`/readyz`, `/leaderz`) are always open. `/metrics` stays open for Prometheus; with
-`metricsPublic: false` it needs the Basic auth of a local account (`basicAuth` of the
+`/readyz`, `/leaderz`) are always open. The chart serves `/metrics` on the `metrics` port of the
+controller (`metrics.port`, `9090`), without login and not published by the ingress. With
+`metrics.port: 0`, `/metrics` is on the UI port and stays open for Prometheus; with
+`metricsPublic: false` it then needs the Basic auth of a local account (`basicAuth` of the
 ServiceMonitor). `/api/summary`, the counters for [home dashboards](dashboards.md), needs a login like
 the rest of the API (an API key, typically); `summaryPublic: true` opens it.
 
