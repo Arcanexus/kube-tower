@@ -134,7 +134,8 @@ at once).
 
 krr reads, in each analysed cluster, the workloads, their ReplicaSets, Jobs and HorizontalPodAutoscalers,
 and the Services (to find Prometheus, reached through `services/proxy` when no URL is given). The chart
-adds these rules to the ClusterRole of the local cluster when `krr.enabled`; for a
+adds these rules to the ClusterRole of the local cluster when `krr.enabled`, `services/proxy` only when no
+URL is given for that cluster and limited to `krr.serviceProxy.resourceNames` when set; for a
 [remote cluster](clusters.md), apply [`deploy/remote-cluster-rbac.yaml`](../deploy/remote-cluster-rbac.yaml)
 again. Details in [permissions](permissions.md#krr-cpu-and-memory-recommendations).
 

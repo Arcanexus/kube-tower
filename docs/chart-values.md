@@ -20,6 +20,8 @@ The full list with comments is the chart's
 | `redis.valkey.persistence.enabled` | `false` | A PersistentVolumeClaim for that volume (else an `emptyDir`: a new Valkey pod starts empty, the controller writes its copy again); the Deployment then uses the `Recreate` strategy |
 | `redis.valkey.persistence.volumePermissions.enabled` | `false` | An init container (root, capabilities `CHOWN` and `FOWNER` only) that gives the volume to `podSecurityContext.runAsUser` before Valkey starts: for storage ignoring `fsGroup`, such as NFS (`Can't open or create append-only dir … Permission denied`) |
 | `redis.valkey.persistence.existingClaim` / `.size` / `.storageClass` / `.accessModes` | `""` / `1Gi` / `""` (default class) / `[ReadWriteOnce]` | An existing claim, or the one the chart creates (kept on uninstall, `helm.sh/resource-policy: keep`) |
+| `redis.valkey.generatePassword` | `true` | No password given (`redis.existingSecret`, `redis.password`): the controller creates the Secret `<release>-redis` with a random password (Role `get` on it and `create` on Secrets), read by Valkey and every kube-tower pod |
+| `redis.valkey.networkPolicy` | `true` | A NetworkPolicy letting only the kube-tower pods reach Valkey, even with `networkPolicy.enabled` off |
 | `redis.valkey.image` / `.port` / `.resources` | `docker.io/valkey/valkey:9.2.2` / `6379` / 20m CPU, 64Mi | Valkey settings |
 | `redis.url` | `""` | An existing Redis / Valkey instead (`redis://` or `rediss://`) |
 | `redis.existingSecret` / `.passwordKey` / `.password` | `""` / `password` / `""` | Optional Redis password, also set on the chart's Valkey |
@@ -76,6 +78,8 @@ The full list with comments is the chart's
 | `krr.port` / `.concurrency` | `8080` / `2` | Port of the krr Service; clusters analysed at the same time |
 | `krr.resources` | 100m CPU / 512Mi requests, 2Gi memory limit | krr pod resources (krr loads the history of every container of a cluster) |
 | `krr.extraEnv` | `[]` | e.g. `CERTIFICATE` (base64 PEM) to trust the private CA of a Prometheus |
+| `krr.serviceProxy.enabled` | `true` | `services/proxy` on the local cluster, for the Prometheus krr finds there; left out when the `config.resources.prometheus` entry of that cluster gives a `url` |
+| `krr.serviceProxy.resourceNames` | `[]` | Limit `services/proxy` to these Services, as krr names them (`<service>:<port>`, e.g. `kube-prometheus-stack-prometheus:9090`); empty: every Service of the cluster |
 | `krr.networkPolicy.egressPorts` | `9090/TCP` | Ports of Prometheus reached directly, besides `networkPolicy.egress.ports` |
 | `krr.nodeSelector` / `.tolerations` / `.affinity` | | krr pod scheduling |
 | `config.resources.*` | see [configuration](configuration.md#resources-krr) | krr strategy and options, namespaces, interval, Prometheus per cluster |

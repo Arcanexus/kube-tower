@@ -23,7 +23,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from kube_tower.auth import COOKIE, Authenticator, User
 from kube_tower.config import PERMISSIONS
 from kube_tower.models import Snapshot
-from kube_tower.mutes import mute_snapshot
+from kube_tower.mutes import MuteCache
 from kube_tower.oidc import OidcClient, OidcError, pkce
 from kube_tower.scope import cluster_matcher, scope_snapshot
 
@@ -106,6 +106,14 @@ def visible_checks(report) -> list:
     return [c for c in report.checks if visible is None or c.kind != "cluster" or visible(c.target.split(" (")[0])]
 
 
+def mute_cache(app) -> MuteCache:
+    """The muted snapshot of the app, shared by its requests."""
+    cache = getattr(app.state, "mute_cache", None)
+    if cache is None:
+        cache = app.state.mute_cache = MuteCache()
+    return cache
+
+
 def snapshot_of(request) -> Snapshot:
     """The last snapshot as the user of the request sees it: the rules of `mutes` applied, only the clusters of
     their roles. Cut once per request (a page reads it several times)."""
@@ -113,7 +121,8 @@ def snapshot_of(request) -> Snapshot:
     cached = getattr(request.state, "kt_snapshot", None)
     if cached is None or cached[0] is not snapshot:
         mutes = getattr(getattr(request.app.state, "settings", None), "mutes", ())
-        cached = (snapshot, scope_snapshot(mute_snapshot(snapshot, mutes), visible_clusters()))
+        muted = mute_cache(request.app).snapshot(snapshot, getattr(request.app.state.backend, "revision", None), mutes)
+        cached = (snapshot, scope_snapshot(muted, visible_clusters()))
         request.state.kt_snapshot = cached
     return cached[1]
 
