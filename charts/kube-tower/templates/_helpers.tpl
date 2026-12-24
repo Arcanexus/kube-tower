@@ -19,6 +19,29 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
+{{- /* krr reaches the Prometheus of the cluster kube-tower runs in through the API server (services/proxy):
+"true" unless krr.serviceProxy.enabled is false, or the first config.resources.prometheus entry matching that
+cluster gives a url (then krr calls it directly). */ -}}
+{{- define "kube-tower.krrServiceProxy" -}}
+{{- if .Values.krr.serviceProxy.enabled }}
+{{- $local := .Values.config.clusters.inClusterName | default "in-cluster" }}
+{{- $decided := false }}
+{{- $proxy := true }}
+{{- range ((.Values.config.resources | default dict).prometheus | default list) }}
+{{- if not $decided }}
+{{- $clusters := .clusters | default (list "*") }}
+{{- $matches := false }}
+{{- range $clusters }}{{ if or (eq . "*") (eq . $local) (regexMatch (printf "^%s$" (. | replace "*" ".*" | replace "?" ".")) $local) }}{{ $matches = true }}{{ end }}{{ end }}
+{{- if $matches }}
+{{- $decided = true }}
+{{- if .url }}{{ $proxy = false }}{{ end }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- if $proxy }}true{{ end }}
+{{- end }}
+{{- end }}
+
 {{- define "kube-tower.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "kube-tower.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}

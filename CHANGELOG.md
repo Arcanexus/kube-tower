@@ -34,6 +34,13 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Helm chart, `krr.enabled`: `services/proxy` (requests to any Service of the cluster through the API
+  server) is no longer granted when the `config.resources.prometheus` entry of the cluster kube-tower runs
+  in gives a `url`, nor with `krr.serviceProxy.enabled: false`, and `krr.serviceProxy.resourceNames`
+  limits it to the Prometheus Services (`kube-prometheus-stack-prometheus:9090`).
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
