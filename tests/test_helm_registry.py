@@ -335,3 +335,49 @@ async def test_release_date():
         assert await helm.release_date("https://charts.example.com", "app", "1.0.0") is None
         assert await helm.release_date("https://charts.example.com", "nope", "1.0.0") is None
         assert await helm.release_date("oci://ghcr.io/org/charts", "app", "1.2.0") == datetime(2026, 10, 13, tzinfo=UTC)
+
+
+@respx.mock
+async def test_git_token_per_host(monkeypatch, tmp_path):
+    gh = respx.get("https://raw.githubusercontent.com/org/repo/HEAD/app/Chart.yaml").respond(200, text="name: app\n")
+    gl = respx.get("https://gitlab.com/org/repo/-/raw/HEAD/app/Chart.yaml").respond(200, text="name: app\n")
+    monkeypatch.setenv("GIT_TOKEN", "ghp_shared")
+    (tmp_path / "gitlab").write_text("glpat_own\n")
+
+    async def headers(git: GitSettings) -> tuple:
+        async with httpx.AsyncClient() as http:
+            helm = HelmClient(http, OCIClient(http), git)
+            await helm.git_chart_metadata("https://github.com/org/repo", "", "app")
+            await helm.git_chart_metadata("git@gitlab.com:org/repo.git", "", "app")
+        return gh.calls[-1].request.headers.get("authorization"), gl.calls[-1].request.headers.get("authorization")
+
+    # As before: the shared token goes to every host
+    assert await headers(GitSettings()) == ("Bearer ghp_shared", "Bearer ghp_shared")
+    assert GitSettings().shared_token_everywhere()
+    # tokenHosts: only to the hosts it is for
+    only_github = GitSettings(token_hosts=["github.com"])
+    assert await headers(only_github) == ("Bearer ghp_shared", None)
+    assert not only_github.shared_token_everywhere()
+    # A token of its own for gitlab.com
+    own = GitSettings(token_hosts=["github.com"], token_files={"gitlab.com": str(tmp_path / "gitlab")})
+    assert await headers(own) == ("Bearer ghp_shared", "Bearer glpat_own")
+    assert not GitSettings(token_files={"gitlab.com": str(tmp_path / "gitlab")}).shared_token_everywhere()
+    # An unreadable file: no token rather than another one
+    missing = GitSettings(token_hosts=["github.com"], token_files={"gitlab.com": str(tmp_path / "none")})
+    assert await headers(missing) == ("Bearer ghp_shared", None)
+    monkeypatch.delenv("GIT_TOKEN")
+    assert not GitSettings().shared_token_everywhere()
+
+
+def test_warning_when_the_git_token_goes_everywhere(monkeypatch, tmp_path, caplog):
+    from kube_tower.config import load_settings
+
+    monkeypatch.setenv("GIT_TOKEN", "ghp_shared")
+    path = tmp_path / "config.yaml"
+    path.write_text("{}\n")
+    load_settings(str(path))
+    assert "the git token is sent to every git host (github.com, gitlab.com)" in caplog.text
+    caplog.clear()
+    path.write_text("git: {tokenHosts: [github.com]}\n")
+    assert load_settings(str(path)).git.token_hosts == ["github.com"]
+    assert "every git host" not in caplog.text

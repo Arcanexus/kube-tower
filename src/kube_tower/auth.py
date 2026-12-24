@@ -67,39 +67,64 @@ def generate_secret() -> dict[str, str]:
     return {PASSWORD_KEY: secrets.token_urlsafe(18), SESSION_KEY: secrets.token_urlsafe(48), DEX_KEY: secrets.token_urlsafe(32)}
 
 
-def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str, str]:
-    """The values of the auth Secret, created with random ones when it does not exist. A Secret made by
-    someone else (ExternalSecret, values of the chart) is used as it is."""
+def _read_or_create(core: client.CoreV1Api, namespace: str, name: str, values: dict[str, str]) -> tuple[client.V1Secret, bool]:
+    """The Secret, created with `values` when it does not exist; whether it was created here."""
     try:
-        secret = core.read_namespaced_secret(name, namespace)
-        log.debug("auth Secret %s/%s found", namespace, name)
+        return core.read_namespaced_secret(name, namespace), False
     except client.ApiException as exc:
         if exc.status != 404:
             raise
-        body = client.V1Secret(
-            metadata=client.V1ObjectMeta(name=name, labels={"app.kubernetes.io/part-of": "kube-tower"}),
-            type="Opaque",
-            string_data=generate_secret(),
+    body = client.V1Secret(
+        metadata=client.V1ObjectMeta(name=name, labels={"app.kubernetes.io/part-of": "kube-tower"}),
+        type="Opaque",
+        string_data=values,
+    )
+    try:
+        return core.create_namespaced_secret(namespace, body), True
+    except client.ApiException as again:
+        if again.status != 409:  # 409: another controller created it meanwhile
+            raise
+        return core.read_namespaced_secret(name, namespace), False
+
+
+def _data(secret: client.V1Secret) -> dict[str, str]:
+    return {k: base64.b64decode(v).decode() for k, v in (secret.data or {}).items()}
+
+
+def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str, str]:
+    """The values of the auth Secret, created with random ones when it does not exist. A Secret made by
+    someone else (ExternalSecret, values of the chart) is used as it is."""
+    secret, created = _read_or_create(core, namespace, name, generate_secret())
+    if created:
+        log.info(
+            "auth Secret %s/%s created: the password of the admin account is its key %s "
+            "(kubectl -n %s get secret %s -o jsonpath='{.data.admin\\.password}' | base64 -d)",
+            namespace,
+            name,
+            PASSWORD_KEY,
+            namespace,
+            name,
         )
-        try:
-            secret = core.create_namespaced_secret(namespace, body)
-            log.info(
-                "auth Secret %s/%s created: the password of the admin account is its key %s "
-                "(kubectl -n %s get secret %s -o jsonpath='{.data.admin\\.password}' | base64 -d)",
-                namespace,
-                name,
-                PASSWORD_KEY,
-                namespace,
-                name,
-            )
-        except client.ApiException as again:
-            if again.status != 409:  # 409: another controller created it meanwhile
-                raise
-            secret = core.read_namespaced_secret(name, namespace)
-    data = {k: base64.b64decode(v).decode() for k, v in (secret.data or {}).items()}
+    else:
+        log.debug("auth Secret %s/%s found", namespace, name)
+    data = _data(secret)
     if SESSION_KEY not in data:
         log.error("auth Secret %s/%s has no %s key: nobody can log in until it is added", namespace, name, SESSION_KEY)
     return data
+
+
+REDIS_PASSWORD_KEY = "password"
+
+
+def ensure_redis_secret(core: client.CoreV1Api, namespace: str, name: str) -> str:
+    """The Valkey password of the Secret, created with a random one when it does not exist."""
+    secret, created = _read_or_create(core, namespace, name, {REDIS_PASSWORD_KEY: secrets.token_urlsafe(32)})
+    if created:
+        log.info("Valkey password Secret %s/%s created with a random password", namespace, name)
+    password = _data(secret).get(REDIS_PASSWORD_KEY, "")
+    if not password:
+        log.error("Secret %s/%s has no %s key: the processes cannot log in to Valkey", namespace, name, REDIS_PASSWORD_KEY)
+    return password
 
 
 # Format of the API keys: a prefix that says what they are (secret scanners can look for it, like sk-ant- for
@@ -107,6 +132,45 @@ def ensure_secret(core: client.CoreV1Api, namespace: str, name: str) -> dict[str
 API_KEY_PREFIX = "kt_"
 API_KEY_FORMAT = re.compile(r"kt_[A-Za-z0-9_-]{32,256}")
 API_KEY_FORMAT_TEXT = "kt_ followed by 32 to 256 letters, digits, - or _ (e.g. kt_$(openssl rand -hex 32))"
+
+
+class LoginThrottle:
+    """Failed password checks per account, like ArgoCD: after MAX_FAILURES within WINDOW seconds, the account
+    is refused without checking its password until the oldest of them is older than WINDOW. Parallel guesses
+    get no answer either, whatever address they come from. Kept in the memory of each ui process."""
+
+    MAX_FAILURES = 5
+    WINDOW = 300.0  # seconds
+    MAX_ACCOUNTS = 10_000  # names followed at most (guesses of unknown names must not fill the memory)
+
+    def __init__(self) -> None:
+        self._failures: dict[str, list[float]] = {}
+
+    def _recent(self, name: str, now: float) -> list[float]:
+        failures = [t for t in self._failures.get(name, ()) if t > now - self.WINDOW]
+        if failures:
+            self._failures[name] = failures
+        else:
+            self._failures.pop(name, None)
+        return failures
+
+    def locked(self, name: str, now: float | None = None) -> float:
+        """Seconds until the account may try again, 0 when it may now."""
+        now = time.monotonic() if now is None else now
+        failures = self._recent(name, now)
+        return failures[-self.MAX_FAILURES] + self.WINDOW - now if len(failures) >= self.MAX_FAILURES else 0.0
+
+    def failed(self, name: str, now: float | None = None) -> None:
+        now = time.monotonic() if now is None else now
+        if name not in self._failures and len(self._failures) >= self.MAX_ACCOUNTS:
+            for other in list(self._failures):  # make room: forget the accounts with no recent failure
+                self._recent(other, now)
+            if len(self._failures) >= self.MAX_ACCOUNTS:
+                self._failures.pop(next(iter(self._failures)))
+        self._failures.setdefault(name, []).append(now)
+
+    def succeeded(self, name: str) -> None:
+        self._failures.pop(name, None)
 
 
 class Authenticator:
@@ -118,6 +182,7 @@ class Authenticator:
         # the kubelet has mounted the Secret (about a minute after it is created).
         self.fallback: dict[str, str] = {}
         self._bad_format: set[str] = set()  # API keys whose value is in the wrong format, already logged
+        self.throttle = LoginThrottle()
 
     @property
     def enabled(self) -> bool:
@@ -163,12 +228,23 @@ class Authenticator:
         """Ties a session to the password it was opened with: a new password closes the sessions."""
         return hmac.new(self._key(), b"password:" + password.encode(), hashlib.sha256).hexdigest()[:16]
 
+    def locked(self, name: str) -> float:
+        """Seconds before this account may try a password again (too many failures), 0 when it may now."""
+        return self.throttle.locked(name)
+
     def check_password(self, name: str, password: str) -> User | None:
+        """The user, None for a wrong password or an account locked by too many failures (see `locked`)."""
+        if self.throttle.locked(name):
+            return None
         user = self._local(name)
         expected = self._password(user) if user else ""
         # compare_digest on every attempt: the time taken does not tell whether the account exists
         valid = hmac.compare_digest(password.encode(), (expected or secrets.token_hex(16)).encode())
-        return self.user(user.name, [user.role]) if user and expected and valid else None
+        if user and expected and valid:
+            self.throttle.succeeded(name)
+            return self.user(user.name, [user.role])
+        self.throttle.failed(name)
+        return None
 
     def sign(self, payload: dict) -> str:
         """`payload` as a cookie value signed with the session key."""
@@ -221,8 +297,9 @@ class Authenticator:
             return None
         return self.user(local.name, [local.role])  # the role of now: a change applies to the open sessions
 
-    def from_basic(self, header: str) -> User | None:
-        """The user of an `Authorization: Basic` header (scripts calling the API)."""
+    @staticmethod
+    def basic_credentials(header: str) -> tuple[str, str] | None:
+        """(name, password) of an `Authorization: Basic` header, None for another scheme or a bad value."""
         scheme, _, credentials = header.partition(" ")
         if scheme.lower() != "basic":
             return None
@@ -230,7 +307,12 @@ class Authenticator:
             name, _, password = base64.b64decode(credentials).decode().partition(":")
         except (ValueError, binascii.Error):
             return None
-        return self.check_password(name, password)
+        return name, password
+
+    def from_basic(self, header: str) -> User | None:
+        """The user of an `Authorization: Basic` header (scripts calling the API)."""
+        credentials = self.basic_credentials(header)
+        return self.check_password(*credentials) if credentials else None
 
     @staticmethod
     def _api_key_raw(key: ApiKey) -> str:

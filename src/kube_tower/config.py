@@ -7,6 +7,7 @@ are mounted from Kubernetes Secrets as files or env vars and referenced here.
 from __future__ import annotations
 
 import datetime as dt
+import logging
 import os
 import re
 from dataclasses import dataclass, field, fields, is_dataclass
@@ -275,6 +276,35 @@ class GitSettings:
     # GitHub App installation token refreshed by External Secrets) is used without a restart. Wins over
     # token_env when set.
     token_file: str = ""
+    # Hosts (keys of raw_url_templates) the token above is sent to; empty: every host, a GitHub token then
+    # also goes to gitlab.com. Set it to the host the token is for.
+    token_hosts: list[str] = field(default_factory=list)
+    # A token of its own for some hosts: {host: file holding the token}, re-read at each request, wins over
+    # the token above for its host.
+    token_files: dict[str, str] = field(default_factory=dict)
+
+    def token_for(self, host: str) -> str:
+        """The token sent to a git host: its own, else the shared one when the host may get it, else none."""
+        if host in self.token_files:
+            return _read_token(self.token_files[host])
+        if self.token_hosts and host not in self.token_hosts:
+            return ""
+        if self.token_file:
+            return _read_token(self.token_file)
+        return os.environ.get(self.token_env, "")
+
+    def shared_token_everywhere(self) -> bool:
+        """A shared token goes to more than one host without token_hosts saying which."""
+        has_token = bool(self.token_file or os.environ.get(self.token_env))
+        return has_token and not self.token_hosts and len(set(self.raw_url_templates) - set(self.token_files)) > 1
+
+
+def _read_token(path: str) -> str:
+    try:
+        return Path(path).read_text().strip()
+    except OSError as exc:
+        logging.getLogger(__name__).warning("git token not readable from %s: %s", path, exc)
+        return ""
 
 
 # What one kube-tower process runs: any combination of the roles, `all` meaning every role (UI, API,
@@ -311,6 +341,11 @@ class RedisSettings:
     url: str = ""
     # Env var holding the password (empty: no password, or the one in the URL).
     password_env: str = "KUBE_TOWER_REDIS_PASSWORD"
+    # ...or a file holding it, re-read at each new connection (a mounted Secret, which may appear after the start).
+    password_file: str = ""
+    # Secret (in the namespace of kube-tower) that the controller creates with a random password when it is
+    # missing, under the key `password`: the chart's Valkey with no password given. Empty: none created.
+    password_secret: str = ""
     # Key of the snapshot: change it when several kube-tower installations share one Redis.
     key: str = "kube-tower:snapshot"
     # Prefix of the keys through which the processes of the distributed mode talk (bus.py): change it too
@@ -558,6 +593,11 @@ class Settings:
     auth: AuthSettings = field(default_factory=AuthSettings)
     notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
     mutes: list[MuteRule] = field(default_factory=list)
+    # Origins allowed to show kube-tower in an iframe (CSP frame-ancestors): none by default.
+    frame_ancestors: list[str] = field(default_factory=list)
+    # Port of a second HTTP server of the controller serving only /metrics, without login: out of reach of the
+    # ingress, which publishes the port of the UI. 0: /metrics on the port of the UI (auth.metricsPublic).
+    metrics_port: int = 0
 
     @property
     def distributed(self) -> bool:
@@ -607,6 +647,12 @@ def load_settings(path: str | None = None) -> Settings:
         settings.redis.url = url
     if prefix := os.environ.get("KUBE_TOWER_REDIS_KEY_PREFIX"):
         settings.redis.key_prefix = prefix
+    if port := os.environ.get("KUBE_TOWER_METRICS_PORT"):
+        settings.metrics_port = int(port)
+    if path := os.environ.get("KUBE_TOWER_REDIS_PASSWORD_FILE"):
+        settings.redis.password_file = path
+    if secret := os.environ.get("KUBE_TOWER_REDIS_PASSWORD_SECRET"):
+        settings.redis.password_secret = secret
     oidc = settings.auth.oidc
     if not oidc.client_id and oidc.client_id_env:
         oidc.client_id = os.environ.get(oidc.client_id_env, "").strip()
@@ -618,6 +664,11 @@ def load_settings(path: str | None = None) -> Settings:
         settings.notifications.url = settings.auth.url
     check_notifications(settings.notifications)
     check_mutes(settings.mutes)
+    if settings.git.shared_token_everywhere():
+        hosts = ", ".join(sorted(set(settings.git.raw_url_templates) - set(settings.git.token_files)))
+        logging.getLogger(__name__).warning(
+            "the git token is sent to every git host (%s): set git.tokenHosts to the host it is for", hosts
+        )
     return settings
 
 

@@ -60,7 +60,8 @@ spec:
         - name: valkey
           image: {{ include "kube-tower.image" $valkey.image | quote }}
           imagePullPolicy: {{ $valkey.image.pullPolicy }}
-          {{- $secret := include "kube-tower.redisSecretName" . }}
+          {{- /* A generated password: the pod waits until the controller has created its Secret */ -}}
+          {{- $secret := include "kube-tower.valkeySecretName" . }}
           args:
             - valkey-server
             - --port
