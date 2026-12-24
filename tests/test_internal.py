@@ -795,3 +795,39 @@ async def test_the_publisher_waits_for_valkey_at_startup(monkeypatch, caplog, bu
         pass
     assert "cannot prepare the actions stream in Valkey, the ui processes wait (connection refused)" in caplog.text
     assert 1 in slept  # the first delay of RETRY
+
+
+async def test_snapshot_published_at_most_every_few_seconds_during_a_scan(monkeypatch, bus):
+    scanner, _, publisher = _controller(bus)
+    running, clock = [False], [1000.0]
+    monkeypatch.setattr(LocalBackend, "running", property(lambda self: running[0]))
+    monkeypatch.setattr(internal.time, "monotonic", lambda: clock[0])
+    sent = []
+    publish_state = bus.publish_state
+
+    async def counting(data, snapshot=None):
+        sent.append(snapshot is not None)
+        return await publish_state(data, snapshot)
+
+    monkeypatch.setattr(bus, "publish_state", counting)
+    remote = RemoteBackend(_settings(["ui"]), bus)
+    await publisher.publish()  # the first one, at once
+    running[0] = True
+    first = scanner.revision
+    scanner.snapshot = Snapshot(started_at=datetime.now(UTC))  # a task result merged: new revision
+    clock[0] += internal.PUBLISH
+    await publisher.publish()
+    await remote.refresh()
+    # the progress goes out, with the revision of the snapshot the UIs have: they do not read it again
+    assert sent == [True, False] and remote.state.revision == first and remote.snapshot.images
+    clock[0] += internal.SNAPSHOT_EVERY
+    await publisher.publish()
+    await remote.refresh()
+    assert sent[-1] and remote.state.revision == scanner.revision and remote.snapshot.images == []
+    # the end of the scan: at once
+    scanner.snapshot = Snapshot(finished_at=datetime.now(UTC))
+    running[0] = False
+    clock[0] += 0.1
+    await publisher.publish()
+    await remote.refresh()
+    assert sent[-1] and remote.state.revision == scanner.revision and remote.snapshot.finished_at

@@ -89,6 +89,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Distributed mode: during a scan the controller publishes the inventory in Valkey at most every 15 seconds
+  instead of after every task result (each ui pod read and decoded the whole inventory again every 2
+  seconds); the progress still goes out every 2 seconds, and the final inventory at once.
 - With mute rules, every page, panel, poll and `/api/summary` applied the rules to the whole inventory
   again, holding the process meanwhile (about 0.3 s per request with 400 images of 150 vulnerabilities
   and 30 rules). The muted inventory is now computed once per change of the inventory or of the active
