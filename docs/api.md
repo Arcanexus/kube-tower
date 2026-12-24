@@ -2,7 +2,7 @@
 
 Everything the pages show is also available as JSON, for scripts and other tools. The interactive
 OpenAPI documentation is served by kube-tower itself on `/api/docs`; the API tab of the
-[Administration](ui-administration.md#api) page links to it. Prometheus metrics are on `/metrics`, see
+[Administration](ui-administration.md#api) page links to it. Prometheus metrics are on `/metrics` (port `metrics` of the controller, `9090`), see
 [Metrics and Grafana](metrics.md).
 
 ## Endpoints
@@ -37,6 +37,13 @@ Requests that change something (`POST`, `DELETE`) are refused with a 403 when a 
 from another site (`Sec-Fetch-Site`, else `Origin` compared with the host, or `X-Forwarded-Host` behind a
 proxy): a page on another site cannot start scans through the browser of someone who can reach
 kube-tower. The UI itself and clients that are not browsers (curl, scripts) are not affected.
+
+Every answer carries security headers: `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self';
+object-src 'none'` and `X-Frame-Options: DENY` (no other site may show kube-tower in a frame and get a click
+on a button under a decoy), `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`, and
+`Strict-Transport-Security` when kube-tower is reached in https. To show kube-tower in an iframe of a
+dashboard, list its origin in `frameAncestors` (Helm value `config.frameAncestors`), e.g.
+`[https://home.example.com]`: `X-Frame-Options` is then left out.
 
 ## Examples
 

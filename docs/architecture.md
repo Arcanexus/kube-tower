@@ -48,8 +48,10 @@ One pod runs every role (`roles: [all]`). The roles call each other in memory: n
 ```mermaid
 flowchart LR
     ingress[Ingress / Service :80] --> http
+    prom([Prometheus]) -->|/metrics| mtr
     subgraph pod[kube-tower pod]
-        http[":8080 UI · API · /metrics"] --> ctl[Controller]
+        http[":8080 UI · API"] --> ctl[Controller]
+        mtr[":9090 /metrics"] --> ctl
         ctl -->|tasks, in memory| wrk[Worker]
         ctl -->|tasks, in memory| trv[Trivy]
         ctl --- snap[(Snapshot<br/>in memory)]

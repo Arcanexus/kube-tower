@@ -38,9 +38,42 @@ All notable changes to this project are documented here. The format follows
 
 - CI: every GitHub Action pinned by commit SHA (the version in a comment, updated by Dependabot): a moved tag of a third-party action can no
   longer run other code with the rights to publish and sign the image.
+- Security headers on every answer: `Content-Security-Policy` (`frame-ancestors 'none'; base-uri 'self';
+  object-src 'none'`), `X-Frame-Options: DENY`, `Referrer-Policy: same-origin`, `X-Content-Type-Options: nosniff`,
+  and `Strict-Transport-Security` in https. Another site could show kube-tower in a frame and get a click on a
+  button under a decoy (clickjacking). `frameAncestors` (Helm value `config.frameAncestors`) lists the origins
+  allowed to frame it, for a dashboard.
+- `/metrics` on a port of its own on the controller (Helm value `metrics.port`, `9090`, setting `metricsPort`,
+  `KUBE_TOWER_METRICS_PORT`), without login and not published by the ingress: with `auth.metricsPublic: true`
+  (the default), the whole inventory (clusters, workloads, images, vulnerabilities) was readable without login
+  through the ingress. The ServiceMonitor scrapes the new port; `networkPolicy.ingress.metricsFrom` says who
+  may reach it. `metrics.port: 0` keeps `/metrics` on the UI port.
+- Login: after 5 wrong passwords within 5 minutes, on the login page or in the Basic auth of the API
+  (which had no delay at all), the account is locked until the first of them is 5 minutes old: the
+  password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
+- Single sign-on: the signature of the ID token is now checked with the keys of the provider (`jwks_uri`)
+  when it is RS256, RS384 or RS512 (Dex and most providers), instead of trusting the token endpoint
+  alone. That matters for the Dex of the chart, reached in plain http inside the cluster. Other
+  algorithms are accepted from an https token endpoint only.
+- Helm chart, `krr.enabled`: `services/proxy` (requests to any Service of the cluster through the API
+  server) is no longer granted when the `config.resources.prometheus` entry of the cluster kube-tower runs
+  in gives a `url`, nor with `krr.serviceProxy.enabled: false`, and `krr.serviceProxy.resourceNames`
+  limits it to the Prometheus Services (`kube-prometheus-stack-prometheus:9090`).
+- Helm chart: the Valkey of the chart had no password unless one was given, so any pod of the cluster that
+  reached it could read the registry credentials carried by the tasks, show a forged inventory to the users
+  or start scans without logging in. With no password given (`redis.valkey.generatePassword`, default on),
+  the controller now creates the Secret `<release>-redis` with a random password, read by Valkey
+  and by every kube-tower pod (a mounted file, re-read at each new connection). A NetworkPolicy lets only
+  the kube-tower pods reach Valkey, now even with `networkPolicy.enabled` off (`redis.valkey.networkPolicy`).
+- A payload read from Valkey (task, result, snapshot) is refused past 512 MB once decompressed, so a forged
+  message cannot fill the memory of a pod.
 
 ### Fixed
 
+- With mute rules, every page, panel, poll and `/api/summary` applied the rules to the whole inventory
+  again, holding the process meanwhile (about 0.3 s per request with 400 images of 150 vulnerabilities
+  and 30 rules). The muted inventory is now computed once per change of the inventory or of the active
+  rules, for the pages, the metrics and the *Muted updates and vulnerabilities* card.
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
   or reaches no cluster, is now tried again after 1, 5, 15 then every 30 minutes (at most
   `refreshInterval`) instead of after `refreshInterval`; a controller taking its Lease back gives Valkey

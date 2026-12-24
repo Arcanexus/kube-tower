@@ -123,6 +123,11 @@ class LocalBackend:
         return self.scanner.snapshot
 
     @property
+    def revision(self) -> int:
+        """Changes with the snapshot, also when it is changed in place."""
+        return self.scanner.revision
+
+    @property
     def running(self) -> bool:
         return self.scanner.running
 
@@ -370,6 +375,11 @@ class RemoteBackend:
     @property
     def snapshot(self) -> Snapshot:
         return self._snapshot
+
+    @property
+    def revision(self) -> int:
+        """The revision of the published state: the snapshot is read again when it changes."""
+        return self.state.revision
 
     @property
     def running(self) -> bool:
