@@ -47,6 +47,9 @@ STOPPED_TTL = 60.0  # seconds the key of a stopped process tells it stopped
 REPORT_LINES = 500  # log lines sent at most per report
 LOG_LINES = 10000  # log lines kept in Valkey, of every process
 PUBLISH = 2.0  # seconds between two publications of the state, when it changed
+# Seconds between two publications of the snapshot while a scan runs: each task result gives it a new revision,
+# and every UI process reads and decodes the whole snapshot again. The progress is still published every PUBLISH.
+SNAPSHOT_EVERY = 15.0
 ACTION_GROUP = "controller"  # the consumer group of the actions: the active controller
 
 
@@ -69,6 +72,7 @@ class Publisher:
         self.name = process_name()
         self._published: bytes | None = None
         self._snapshot_revision: int | None = None
+        self._snapshot_at = 0.0  # time.monotonic() of the last snapshot published
         self._actions: set[asyncio.Task] = set()
 
     async def serve(self) -> None:
@@ -104,8 +108,14 @@ class Publisher:
         data = await asyncio.to_thread(lambda: to_json(state))
         snapshot = None
         if revision != self._snapshot_revision:
-            snapshot = await asyncio.to_thread(lambda: pack(encode(backend.snapshot)))
-        elif data == self._published:
+            first = self._snapshot_revision is None
+            if first or not backend.running or time.monotonic() - self._snapshot_at >= SNAPSHOT_EVERY:
+                snapshot = await asyncio.to_thread(lambda: pack(encode(backend.snapshot)))
+                self._snapshot_at = time.monotonic()
+            else:  # later: the state keeps the revision of the snapshot the UIs have
+                revision = self._snapshot_revision
+                data = await asyncio.to_thread(lambda: to_json(dataclasses.replace(state, revision=revision)))
+        if snapshot is None and data == self._published:
             return
         await self.bus.publish_state(data, snapshot)
         self._published, self._snapshot_revision = data, revision

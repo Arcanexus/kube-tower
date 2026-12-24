@@ -95,7 +95,9 @@ flowchart TB
   second, the state when it changed, the inventory when it has a new revision, and sends the actions of
   the users (scan, rescan, retry, Administration) to the controller through Valkey, waiting for its
   answer. Any replica can serve any request, so the ui Deployment can autoscale. They get no
-  ServiceAccount token nor credential.
+  ServiceAccount token nor credential. During a scan the controller publishes the progress every 2 seconds
+  but the inventory at most every 15 seconds (every task result changes it, and each ui pod decodes the
+  whole inventory again), then at once when the scan ends.
 - **controller**: one active pod at a time. The active one holds the `Lease` and labels its pod
   `kube-tower.arcanexus.com/active-controller=true`: the controller Service (`/metrics`) routes to it only. A standby
   takes the Lease about 15 s after the active one stopped renewing it; an active controller that

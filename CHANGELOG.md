@@ -36,6 +36,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Distributed mode: during a scan the controller publishes the inventory in Valkey at most every 15 seconds
+  instead of after every task result (each ui pod read and decoded the whole inventory again every 2
+  seconds); the progress still goes out every 2 seconds, and the final inventory at once.
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
   or reaches no cluster, is now tried again after 1, 5, 15 then every 30 minutes (at most
   `refreshInterval`) instead of after `refreshInterval`; a controller taking its Lease back gives Valkey
