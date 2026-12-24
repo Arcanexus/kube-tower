@@ -733,13 +733,20 @@ class Scanner:
         self._task = asyncio.create_task(self._safe_scan())
         return True
 
-    async def _safe_scan(self) -> None:
+    async def _safe_scan(self) -> bool:
+        """Whether the scan worked."""
         try:
             await self.scan()
             self.scans_total["success"] += 1
-        except Exception:  # noqa: BLE001 - keep the previous snapshot and the loop alive
+            return True
+        except Exception as exc:  # noqa: BLE001 - keep the previous snapshot and the loop alive
             self.scans_total["failure"] += 1
-            log.exception("scan failed")
+            log.exception("scan failed: %s", exc or type(exc).__name__)
+            return False
+
+    def _reached_a_cluster(self) -> bool:
+        clusters = self.snapshot.clusters
+        return not clusters or any(c.reachable for c in clusters)
 
     async def run_forever(self) -> None:
         await asyncio.to_thread(self.store.load)  # this process is the active controller from now on
@@ -767,9 +774,22 @@ class Scanner:
             if wait > 0:
                 log.info("the stored snapshot was scanned at %s: next scan in %ds", finished, wait)
                 await asyncio.sleep(wait)
+        failures = 0
         while True:
-            await self._safe_scan()
-            await asyncio.sleep(self.settings.refresh_interval)
+            if await self._safe_scan() and self._reached_a_cluster():
+                failures = 0
+                await asyncio.sleep(self.settings.refresh_interval)
+                continue
+            # A failed scan, or one that reached no cluster (API or DNS down, e.g. after an outage), is tried
+            # again soon, not after refreshInterval: the pages would stay empty or out of date for hours.
+            wait = min(RETRY_DELAYS[min(failures, len(RETRY_DELAYS) - 1)], self.settings.refresh_interval)
+            failures += 1
+            log.warning("scan failed %d time(s) in a row: next try in %ds", failures, wait)
+            await asyncio.sleep(wait)
+
+
+# Waits before trying a failed scan again, then every last one (never more than refreshInterval).
+RETRY_DELAYS = (60, 300, 900, 1800)
 
 
 RETRY_KEY = ("retry-failed",)

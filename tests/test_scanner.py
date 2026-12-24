@@ -133,6 +133,31 @@ async def test_run_forever_loops(monkeypatch, fakes):
     assert len(calls) == 2
 
 
+async def test_a_failed_scan_is_tried_again_soon(monkeypatch, caplog):
+    """After an outage (scan failed, or no cluster reached) the next try comes after a few minutes, not after
+    refreshInterval, the waits growing; a scan that works goes back to refreshInterval."""
+    scanner = Scanner(Settings(), FakeRegistry())
+    results = iter([False, False, "unreachable", True, False, False, False, False, False])
+    slept = []
+
+    async def scan():
+        result = next(results)
+        scanner.snapshot.clusters = [ClusterStatus("c1", "https://c1", "secret", reachable=result is True)]
+        return result is not False
+
+    async def sleep(seconds):
+        slept.append(seconds)
+        if len(slept) == 9:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(scanner, "_safe_scan", scan)
+    monkeypatch.setattr(scanner_module.asyncio, "sleep", sleep)
+    with pytest.raises(asyncio.CancelledError):
+        await scanner.run_forever()
+    assert slept == [60, 300, 900, 6 * 3600, 60, 300, 900, 1800, 1800]
+    assert "scan failed 3 time(s) in a row: next try in 900s" in caplog.text
+
+
 async def test_scan_does_not_block_the_web_loop(fakes, monkeypatch):
     threads = []
 

@@ -14,13 +14,23 @@ class bcolors:
     GREEN = "\033[92m"
 
 
+def with_exception(formatter: logging.Formatter, record: logging.LogRecord) -> str:
+    """The message, followed by the traceback of log.exception(...): what failed and where."""
+    msg = record.getMessage()
+    if record.exc_info and not record.exc_text:
+        record.exc_text = formatter.formatException(record.exc_info)
+    if record.exc_text:
+        msg = f"{msg}\n{record.exc_text}"
+    return msg
+
+
 class CustomFormatter(logging.Formatter):
     def format(self, record):
         current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         thread_name = threading.current_thread().name
         thread_id = threading.get_ident()
         loglvl = record.levelname.upper()
-        msg = record.getMessage()
+        msg = with_exception(self, record)
         msg = msg.replace(" UP ", f"{bcolors.OKGREEN} UP {bcolors.ENDC}")
         msg = msg.replace(" DOWN ", f"{bcolors.RED} DOWN {bcolors.ENDC}")
 
@@ -50,6 +60,8 @@ class JsonFormatter(logging.Formatter):
             "thread": threading.current_thread().name,
             "message": record.getMessage(),
         }
+        if record.exc_info or record.exc_text:
+            log_record["exception"] = record.exc_text or self.formatException(record.exc_info)
         return json.dumps(log_record)
 
 
@@ -58,7 +70,7 @@ class LogfmtFormatter(logging.Formatter):
         current_datetime = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         thread_name = threading.current_thread().name
         loglvl = record.levelname.upper()
-        msg = record.getMessage()
+        msg = with_exception(self, record).replace('"', "'").replace("\n", " | ")
         return f'time={current_datetime} level={loglvl} thread={thread_name} msg="{msg}"'
 
 

@@ -18,3 +18,18 @@ def test_formats(fmt, capsys):
         assert json.loads(out.splitlines()[-1])["level"] == "WARNING"
     if fmt == "logfmt":
         assert "level=INFO" in out
+
+
+@pytest.mark.parametrize("fmt", ["json", "logfmt", "custom"])
+def test_exceptions_keep_their_traceback(fmt, capsys):
+    logger = get_logger(f"kt-test-exc-{fmt}", format_type=fmt)
+    try:
+        raise RuntimeError("cluster unreachable")
+    except RuntimeError:
+        logger.exception("scan failed")
+    err = capsys.readouterr().err
+    assert "scan failed" in err and "RuntimeError: cluster unreachable" in err and "Traceback" in err
+    if fmt == "json":
+        assert "RuntimeError" in json.loads(err)["exception"]
+    if fmt == "logfmt":
+        assert len(err.strip().splitlines()) == 1

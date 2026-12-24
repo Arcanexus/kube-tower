@@ -34,6 +34,20 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Fixed
+
+- After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
+  or reaches no cluster, is now tried again after 1, 5, 15 then every 30 minutes (at most
+  `refreshInterval`) instead of after `refreshInterval`; a controller taking its Lease back gives Valkey
+  about 2 minutes to answer, then keeps the inventory it has in memory when Valkey is down, lost its data
+  or holds an older one, and writes it back.
+- `log.exception` lines (`scan failed`…) had no cause in the `json`, `logfmt` and `custom` formats: they
+  now carry the traceback (`exception` key in `json`), and `scan failed: <reason>`.
+- Helm chart: the Valkey of the chart had no persistence at all. It now writes an append-only file
+  (`redis.valkey.appendonly`, default on) and `redis.valkey.persistence` (`enabled`, `existingClaim`,
+  `size`, `storageClass`, `accessModes`) puts it on a PersistentVolumeClaim, so a new Valkey pod keeps the
+  inventory.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

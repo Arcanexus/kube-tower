@@ -137,9 +137,12 @@ restarted controller starts with an empty inventory and scans first.
 
 ```yaml
 redis:
-  # A Valkey deployed by the chart (one pod, data in memory)...
+  # A Valkey deployed by the chart (one pod, append-only file on its volume)...
   valkey:
     enabled: true
+    persistence:
+      enabled: true      # a PersistentVolumeClaim: the inventory survives a new Valkey pod
+      size: 1Gi
   # ...or an existing Redis / Valkey
   url: rediss://my-redis.example:6380/0
   existingSecret: kube-tower-redis   # optional password, key: password
@@ -147,7 +150,15 @@ redis:
 ```
 
 In single mode only the controller connects to it; in distributed mode every pod does. The chart's
-Valkey keeps its data in memory: it survives a controller restart, not its own. A scan in progress
+Valkey writes its data to an append-only file (`redis.valkey.appendonly`, fsync every second) on its
+volume: an `emptyDir` by default, which survives a restart of the container but not a new pod (node
+drained or lost, upgrade); with `redis.valkey.persistence.enabled` a PersistentVolumeClaim keeps it.
+
+After an outage the controller does not start over with an empty inventory: when it takes the Lease
+again it gives Valkey six tries (about 2 minutes) to answer, then keeps the inventory it has in memory
+if Valkey is still down, has lost its data or holds an older one, and writes it back. A scan that
+fails, or reaches no cluster, is tried again after 1, 5, 15 then every 30 minutes (never more than
+`refreshInterval`) instead of waiting for `refreshInterval`. A scan in progress
 is never kept: a new controller empties the task queues of the previous one and starts a new scan
 when one is due. Several installations can share one Redis: each uses its own `keyPrefix` (and
 `config.redis.key` for the snapshot).

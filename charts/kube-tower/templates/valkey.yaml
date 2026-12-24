@@ -1,7 +1,7 @@
 {{- if .Values.redis.valkey.enabled }}
 {{- $name := printf "%s-valkey" (include "kube-tower.fullname" .) }}
 {{- $valkey := .Values.redis.valkey }}
-# Valkey keeping a copy of the inventory for the controller (redis.valkey.enabled), in memory only
+# Valkey keeping a copy of the inventory for the controller (redis.valkey.enabled), on disk with appendonly
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -11,6 +11,10 @@ metadata:
     app.kubernetes.io/component: valkey
 spec:
   replicas: 1
+  {{- if $valkey.persistence.enabled }}
+  strategy:
+    type: Recreate  # one pod at a time on the volume
+  {{- end }}
   selector:
     matchLabels:
       {{- include "kube-tower.valkeySelectorLabels" . | nindent 6 }}
@@ -40,7 +44,11 @@ spec:
             - --save
             - ""
             - --appendonly
-            - "no"
+            - {{ ternary "yes" "no" (not (not $valkey.appendonly)) | quote }}
+            {{- if $valkey.appendonly }}
+            - --appendfsync
+            - everysec
+            {{- end }}
             {{- if $secret }}
             - --requirepass
             - $(VALKEY_PASSWORD)
@@ -72,7 +80,12 @@ spec:
               mountPath: /data
       volumes:
         - name: data
+          {{- if $valkey.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ $valkey.persistence.existingClaim | default $name }}
+          {{- else }}
           emptyDir: {}
+          {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -85,6 +98,27 @@ spec:
       tolerations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- if and $valkey.persistence.enabled (not $valkey.persistence.existingClaim) }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "kube-tower.labels" . | nindent 4 }}
+    app.kubernetes.io/component: valkey
+  annotations:
+    helm.sh/resource-policy: keep  # the inventory stays when the chart is uninstalled
+spec:
+  accessModes:
+    {{- toYaml $valkey.persistence.accessModes | nindent 4 }}
+  {{- with $valkey.persistence.storageClass }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $valkey.persistence.size }}
+{{- end }}
 ---
 apiVersion: v1
 kind: Service
