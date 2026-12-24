@@ -34,6 +34,12 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Login: after 5 wrong passwords within 5 minutes, on the login page or in the Basic auth of the API
+  (which had no delay at all), the account is locked until the first of them is 5 minutes old: the
+  password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,
