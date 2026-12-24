@@ -282,6 +282,50 @@ git:
   # ...or the token itself, the chart then creates the Secret.
   token: ""
 
+# Messages on ntfy after a scan, with what is new since the scan before (docs/notifications.md).
+notifications:
+  # What is told (defaults): cluster-unreachable, cve-critical-fixable, update-major; also cve-critical,
+  # cve-high-fixable, update-minor. Muted updates and vulnerabilities (config.mutes) are never told.
+  events: [cluster-unreachable, cve-critical-fixable, update-major]
+  maxLines: 10                  # lines of each kind in a message, the others are counted
+  url: ""                       # opened by a tap on a message; empty: auth.url
+  targets: []
+  #  - name: arcanexus
+  #    url: https://notifs.example.com     # the ntfy server, without the topic
+  #    topic: kube-tower
+  #    existingSecret: kube-tower-ntfy     # optional, for a topic with access control: its access token
+  #    tokenKey: token
+
+# Optional ntfy server of your own, deployed next to kube-tower and added to notifications.targets as "ntfy"
+# (docs/notifications.md#ntfy-of-the-chart). It is down when the cluster is.
+ntfy:
+  enabled: false
+  url: ""                       # address for the phones and the browsers, https://ntfy.example.com: its own host name, no path
+  topic: kube-tower             # where kube-tower writes
+  existingSecret: ""            # keys users, tokens (as auth-users and auth-tokens of ntfy) and token (the one of kube-tower)
+  config: {}                    # more keys of server.yml
+  #  auth-access: ["kube-tower:kube-tower:wo", "alex:kube-tower:ro"]
+  #  upstream-base-url: https://ntfy.sh    # messages at once on iPhones: ntfy.sh then sees that there is one, not what it says
+  existingClaim: ""             # PVC of the messages of the last 12 hours; empty: lost when the pod is replaced
+  image:
+    repository: docker.io/binwiederhier/ntfy
+    tag: v2.39.0
+    pullPolicy: IfNotPresent
+  ingress:
+    enabled: false              # for the host of ntfy.url
+    className: ""
+    annotations: {}
+    tls: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 128Mi
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 # Login on the UI and the API, the ArgoCD way (docs/authentication.md): on by default, the password of the
 # built-in admin account in the Secret <release>-auth. false: anyone who reaches kube-tower can use it.
 auth:

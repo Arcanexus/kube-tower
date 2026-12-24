@@ -1,13 +1,13 @@
 {% extends "base.html" %}
-{% from "_macros.html" import available_chips, badge, chart_version_cell, chip, counters, filters, icon, list_shown, load_more, more_hint, page_title, released, sort_th, subchart_badge, tree_cell %}
+{% from "_macros.html" import available_chips, badge, chart_version_cell, chip, counters, filters, icon, list_shown, load_more, more_hint, muted_badge, page_title, released, sort_th, subchart_badge, tree_cell %}
 {% block layout %}list-page{% endblock %}
 {% block heading %}{{ page_title("charts", "Helm charts", "Charts deployed by ArgoCD Applications, Flux HelmReleases or the helm command, with their subcharts.", "One line per chart. Latest minor/patch: the latest release of the same major version; Latest major: the latest version, when it is a newer major version. Release dates are colored by their age: green under " ~ release_age_days[0] ~ " days, yellow under " ~ release_age_days[1] ~ ", orange under " ~ release_age_days[2] ~ ", red beyond (an old latest release may mean an unmaintained chart). The Status column shows the chart and its subcharts as a tree, each with its version and its own status. The chips and the sort use the worst status of the chart and its deployed subcharts: a subchart that the Helm values of the release leave out (condition or tags false) is shown as not deployed. Click a chart for its details.") }}{% endblock %}
 {% block content %}
-{{ filters("charts", q, status, listing, "Search a chart, an Application, a HelmRelease, a release or a repository", {"available": update_available}) }}
+{{ filters("charts", q, status, listing, "Search a chart, an Application, a HelmRelease, a release or a repository", {"available": update_available, "muted": "1" if muted else ""}) }}
 <div id="results">{{ self.results() }}</div>
 {% endblock %}
 {% block results %}
-<div class="chip-rows">{{ counters(matching, "worst_status", status, "Version") }}{{ available_chips(available_counts, update_available, "charts") }}</div>
+<div class="chip-rows">{{ counters(matching, "worst_status", status, "Version") }}{{ available_chips(available_counts, update_available, "charts", muted_count, muted) }}</div>
 <p><small>{{ listing.total | plural("chart") }}{{ list_shown(listing) }}{% if outdated_subcharts %} · {{ outdated_subcharts | plural("chart") }} up to date with an outdated subchart{% endif %}</small></p>
 <div class="overflow-auto table-wrap">
 <table class="striped chart-table stack-sm">
@@ -34,7 +34,7 @@
       <td data-sort="{{ major[1].isoformat() if major[1] else '' }}"{% if not major[0] %} class="hide-sm"{% endif %}>{% if major[0] %}<small class="show-sm version-label">latest major</small>{{ chart_version_cell(major[0], major[1]) }}{% else %}<small class="muted-text" title="No newer major version">—</small>{% endif %}</td>
       <td data-sort="{{ status_rank[c.worst_status] }}" class="status-cell">
         <ul class="status-tree" aria-label="Status of the chart and its subcharts">
-          <li><div class="tree-cell"><span class="tree-label"><code>{{ c.chart }}</code></span>{{ versions(c.version, c.latest_version) }}{{ badge(c.status) }}
+          <li><div class="tree-cell"><span class="tree-label"><code>{{ c.chart }}</code></span>{{ versions(c.version, c.latest_version) }}{{ badge(c.status) }}{{ muted_badge(c.muted) }}
             {%- if outdated %}<small class="subchart-hint">{{ outdated | plural("subchart") }} outdated</small>{% endif %}</div>
             {%- if c.message %}<small>{{ c.message }}</small>{% endif %}</li>
           {% for connector, d in subs %}

@@ -25,6 +25,28 @@
   </div>
   </article>
 
+  <article id="mutes">
+  <header>{{ icon("muted") }}Muted updates and vulnerabilities</header>
+  <p><small>The rules of <code>mutes</code>: what they match is shown up to date (updates) or out of the counts (vulnerabilities), and never notified. An update shows again as soon as a version outside the rule is published; an expired rule mutes nothing.</small></p>
+  <div class="overflow-auto">
+  <table class="striped">
+    <thead><tr><th>Mutes</th><th>Reason</th><th>Expires</th><th>Now</th></tr></thead>
+    <tbody>
+    {% for rule, active, count in mutes %}
+      <tr>
+        <td><small>{{ rule.kind }}</small> <code>{{ rule.target }}</code></td><td>{{ rule.reason }}</td><td>{{ rule.expires or "never" }}</td>
+        <td>{% if not active %}<span class="badge badge-unknown">{{ icon("clock") }}expired</span>
+          {%- elif count %}<span class="badge badge-muted">{{ icon("muted") }}{{ count }} muted</span>
+          {%- else %}<span class="badge badge-unknown" title="Nothing of the last scan matches: check the name and the pattern">{{ icon("unknown") }}matches nothing</span>{% endif %}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="4">No rule: nothing is muted. Add rules under <code>mutes</code> in the settings (Helm values <code>config.mutes</code>).</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  </article>
+
 {% for name, rows in sections %}
 <article class="settings">
   <header>{{ icon("settings") }}{{ name }} <small>({{ rows | map(attribute=2) | select | list | length | plural("value") }} changed from the default)</small></header>

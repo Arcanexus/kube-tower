@@ -19,6 +19,8 @@ clusters. Many of them work well **together** with kube-tower.
 | Several clusters in one view | ✅ | ❌ | n/a | ❌ one per cluster | ❌ one per run | per ArgoCD instance |
 | Web UI | ✅ | ❌ | ❌ (pull requests, dashboard issue) | ❌ (Grafana) | ❌ | ❌ (ArgoCD) |
 | Metrics and alerts | ✅ Prometheus, Grafana dashboard | ❌ | ❌ | ✅ | ❌ | ❌ |
+| Notifications | ✅ ntfy, only what is new | ✅ Shoutrrr (after an update) | ✅ pull requests | ❌ (Alertmanager) | ❌ | ❌ |
+| Accept an update or a CVE for now | ✅ mute rules with a reason and an end date | ❌ | ✅ ignored dependencies | ❌ | ❌ | ❌ |
 
 The other tools change fast: check their own documentation before choosing.
 

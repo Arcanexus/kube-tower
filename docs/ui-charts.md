@@ -15,7 +15,7 @@ and all its subcharts. How lists and detail panels work in general is in
 | Current | Version deployed, with its release date |
 | Latest minor/patch | Latest version of the same major version (`18.0.0` → `18.4.2`), with its release date. The current version when there is no newer one |
 | Latest major | When a newer major version is published: the latest version (`20.1.0`), with its release date; `—` when there is none |
-| Status | The chart and its subcharts as **one tree** (3 levels), each with its version (→ latest when behind) and its status |
+| Status | The chart and its subcharts as **one tree** (3 levels), each with its version (→ latest when behind) and its status; a *muted* badge when a rule of [`mutes`](muting.md) accepts its update (the **muted** chip lists them) |
 | Repository | Where the chart comes from, and its type (`helm`, `oci`, `git`) |
 | Deployed by | *ArgoCD Application*, *Flux HelmRelease* or *Helm release*, its name, cluster and destination namespace |
 

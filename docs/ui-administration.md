@@ -15,7 +15,7 @@ The actions run in the background; the tab follows them and reloads when they ar
 | In progress | See what runs now (scan phases, rescans, actions) and since when |
 | Scans | **Scan now**; **Retry what failed** checks again only what was in error (after fixing credentials or a rate limit) |
 | Trivy | Trivy and database versions; **Update the database** (standalone mode); **Clear** the cached results, or **Clear and scan now** |
-| Connectivity | **Test the connectivity** of every cluster, registry, Helm repository and the Trivy server, with the reason of each failure (proxy, DNS, TLS, 401/403…) |
+| Connectivity | **Test the connectivity** of every cluster, registry, Helm repository and the Trivy server, with the reason of each failure (proxy, DNS, TLS, 401/403…); a test message to every [notification](notifications.md) target |
 
 A scan checks the versions first, then the vulnerabilities: during the Trivy phase, a new scan, *Retry
 what failed* and the rescans can already start.
@@ -54,6 +54,8 @@ the list of that cluster. See [clusters](clusters.md). Their nodes are on the [C
 - **Credentials**: every registry credential loaded (Secrets, image pull secrets, cloud providers),
   where it comes from, its username, and whether the registry **accepted** or **refused** it (with the
   answer) or did **not try yet**. Secret values are never shown. See [registries](registries.md).
+- **Muted updates and vulnerabilities**: the rules of [`mutes`](muting.md), their reason and end date, and
+  what each one mutes now (*expired*, *matches nothing*: check the name or the pattern).
 - **Settings**: the effective configuration, one table per section, values changed from the defaults
   highlighted, the whole YAML at the bottom. Secrets are only referenced, never shown.
 

@@ -15,9 +15,10 @@
 
   // Screenshot tour
   var captions = {
-    "images": "Every image with its current version, its latest minor / patch and major releases, their age colored from green to red, and its vulnerabilities; one search for names, tags and CVE IDs.",
+    "images": "Every image with its current version, its latest minor / patch and major releases, their age colored from green to red, and its vulnerabilities; one search for names, tags and CVE IDs, a chip for what you muted.",
+    "image-muted": "Muting: an update skipped for now or a CVE accepted, with the reason and an end date. Muted items leave every count and are never notified.",
     "image-detail": "Image details: rescans at hand, the current, latest minor / patch and latest major versions with the age of each release, the CVEs by severity at a glance, then where the image runs, its versions and digests and its CVE list, each section foldable.",
-    "charts": "Helm charts deployed by ArgoCD, Flux or helm: latest minor / patch and major versions with the age of each release, and the tree of their subcharts.",
+    "charts": "Helm charts deployed by ArgoCD, Flux or helm: latest minor / patch and major versions with the age of each release, the tree of their subcharts, and the updates you muted.",
     "security": "Trivy Operator reports of every cluster: misconfigurations, exposed secrets, RBAC, infrastructure and compliance.",
     "clusters-page": "Every cluster at a glance: its nodes by Kubernetes version, the patch and minor upgrades it can take, the vulnerabilities of what they run, the deprecated APIs still requested, and one card per node.",
     "resources": "CPU and memory recommendations of krr: the containers furthest from their usage, totals per cluster, the block to paste.",

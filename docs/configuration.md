@@ -139,6 +139,12 @@ auth:                          # login on the UI and the API, see authentication
     roleGroups: {}             # {role: [groups]}
     defaultRole: readonly
   dexUrl: ""                   # Dex served on <url>api/dex (Helm chart: dex.enabled)
+notifications:                 # one ntfy message per scan with what is new, see notifications.md
+  url: ""                      # opened by a tap on a message; empty: auth.url
+  events: [cluster-unreachable, cve-critical-fixable, update-major]   # also cve-critical, cve-high-fixable, update-minor
+  maxLines: 10                 # lines of each kind in a message
+  targets: []                  # name, url (ntfy server), topic, tokenFile (set by the chart from existingSecret)
+mutes: []                      # updates and vulnerabilities accepted for now: image or chart + version, or cve; reason, expires, see muting.md
 ```
 
 Durations (`refreshInterval`, `timeout`, `rescanInterval`…) accept `30s`, `15m`, `6h`, `1d` or seconds.
@@ -162,6 +168,8 @@ Environment overrides: `KUBE_TOWER_LOG_LEVEL`, `KUBE_TOWER_REFRESH_INTERVAL`, `K
 | `auth` | [authentication](authentication.md) |
 | `roles`, `internal`, `redis` | [scaling](scaling.md) |
 | `logs` | [Logs tab](ui-administration.md#logs) |
+| `notifications` | [notifications](notifications.md) |
+| `mutes` | [muting](muting.md) |
 
 ## Security
 

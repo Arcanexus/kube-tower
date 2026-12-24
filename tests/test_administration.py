@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from datetime import UTC, datetime
 
@@ -8,7 +9,7 @@ import respx
 
 from kube_tower import administration as administration_module
 from kube_tower.administration import Administration, unused_node_images
-from kube_tower.config import Settings
+from kube_tower.config import NotificationTarget, Settings
 from kube_tower.models import (
     ChartDependency,
     ChartReport,
@@ -124,6 +125,10 @@ async def test_update_trivy_db(monkeypatch, error, downloaded, message):
 async def test_connectivity():
     settings = Settings()
     settings.vulnerabilities.trivy.server_url = "http://trivy:4954"
+    settings.notifications.targets = [
+        NotificationTarget("phone", url="https://ntfy.example.com", topic="kt"),
+        NotificationTarget("shared", url="https://notifs.example.com/", topic="kt"),
+    ]
     m, scanner = _administration(settings)
     scanner.snapshot = Snapshot(
         images=[_image("ghcr.io", "org/app", "1", Usage("up", "Pod", "default", "web"))],
@@ -145,11 +150,14 @@ async def test_connectivity():
     respx.get("https://registry.example.com/v2/").respond(403)
     respx.get("https://charts.example.com/index.yaml").respond(200, text="entries: {}")
     respx.get("http://trivy:4954/healthz").respond(200, text="ok")
+    sent = respx.post("https://ntfy.example.com/").respond(200)
+    respx.post("https://notifs.example.com/").respond(403)
     assert m.test_connectivity() is None
     assert m.test_connectivity() == "a connectivity test is already running"
     await _done(m)
     report = m.connectivity
-    assert report.finished_at and report.failed == 2
+    assert report.finished_at and report.failed == 3
+    assert json.loads(sent.calls[0].request.content)["title"] == "kube-tower: test"
     checks = {(c.kind, c.target): (c.ok, c.detail) for c in report.checks}
     assert checks == {
         ("cluster", "up (https://up)"): (True, "v1.31.0"),
@@ -162,6 +170,11 @@ async def test_connectivity():
         ),
         ("helm-repository", "https://charts.example.com"): (True, "index.yaml served anonymously"),
         ("trivy-server", "http://trivy:4954"): (True, "healthy"),
+        ("notification", "phone (https://ntfy.example.com/kt)"): (True, "test message sent"),
+        ("notification", "shared (https://notifs.example.com/kt)"): (
+            False,
+            "HTTP 403: the token is refused, or may not write to the topic kt",
+        ),
     }
 
 

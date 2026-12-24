@@ -45,6 +45,8 @@ PAGES: list[tuple[str, list[tuple[str, str]]]] = [
         ("scaling.md", "Scaling"),
         ("metrics.md", "Metrics-and-Grafana"),
         ("dashboards.md", "Homepage-and-dashboards"),
+        ("notifications.md", "Notifications"),
+        ("muting.md", "Muting"),
     ]),
     ("Use the UI", [
         ("usage.md", "Usage"),
@@ -63,6 +65,7 @@ PAGES: list[tuple[str, list[tuple[str, str]]]] = [
         ("api.md", "API"),
         ("permissions.md", "Permissions"),
         ("network.md", "Network-and-ports"),
+        ("supply-chain.md", "Signed-images-and-SBOM"),
     ]),
     ("Help", [
         ("troubleshooting.md", "Troubleshooting"),

@@ -22,6 +22,7 @@ import httpx
 from kube_tower.config import check_roles
 from kube_tower.errors import explain
 from kube_tower.models import Snapshot
+from kube_tower.notify import TEST, Notifier, SendError
 from kube_tower.registry.helm import is_oci
 from kube_tower.registry.oci import RegistryError
 from kube_tower.scanner import Scanner, run_in_thread
@@ -38,7 +39,7 @@ REMOTE_UPDATE_TIMEOUT = 15 * 60  # and to download its databases
 class Check:
     """One connectivity test."""
 
-    kind: str  # cluster | registry | helm-repository | trivy-server
+    kind: str  # cluster | registry | helm-repository | trivy-server | notification
     target: str
     ok: bool
     detail: str = ""
@@ -207,7 +208,7 @@ class Administration:
     # Connectivity
 
     def test_connectivity(self) -> str | None:
-        """Test the clusters, registries, Helm repositories and Trivy server in the background."""
+        """Test the clusters, registries, Helm repositories, Trivy server and notifications in the background."""
         if "connectivity" in self.running:
             return "a connectivity test is already running"
         self.connectivity = ConnectivityReport(datetime.now(UTC))
@@ -246,14 +247,22 @@ class Administration:
                 try:
                     detail = await probe()
                     return Check(kind, target, True, detail, time.monotonic() - start)
-                except (RegistryError, httpx.HTTPError) as exc:
-                    message = str(exc) if isinstance(exc, RegistryError) else explain(exc)
+                except (RegistryError, SendError, httpx.HTTPError) as exc:
+                    message = explain(exc) if isinstance(exc, httpx.HTTPError) else str(exc)
                     return Check(kind, target, False, message, time.monotonic() - start)
+
+            notifier = Notifier(self.scanner.settings.notifications)
+
+            async def notification(target) -> str:
+                await notifier.post(target, TEST)
+                return "test message sent"
 
             probes = [timed("registry", r, lambda r=r: oci.ping(r, registries[r])) for r in sorted(registries)]
             probes += [timed("helm-repository", r, lambda r=r: helm.ping(r)) for r in sorted(helm_repositories)]
             if server := self.trivy.settings.server_url:
                 probes.append(timed("trivy-server", server, lambda: _ping_trivy_server(oci.http, server)))
+            for t in notifier.settings.targets:
+                probes.append(timed("notification", f"{t.name} ({t.url.rstrip('/')}/{t.topic})", lambda t=t: notification(t)))
             semaphore = asyncio.Semaphore(max(1, self.scanner.settings.registries.concurrency))
 
             async def limited(probe) -> Check:

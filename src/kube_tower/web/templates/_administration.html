@@ -129,7 +129,7 @@
   <article>
     <header>{{ icon("plug") }}Connectivity</header>
     <div class="administration-row">
-      <p><small>Tests every cluster (its Kubernetes API), every container registry and Helm repository of the last scan, with kube-tower's credentials{% if trivy_settings.trivy.server_url %}, and the Trivy server{% endif %}.</small></p>
+      <p><small>Tests every cluster (its Kubernetes API), every container registry and Helm repository of the last scan, with kube-tower's credentials{% if trivy_settings.trivy.server_url %}, and the Trivy server{% endif %}.{% if notifications %} Sends a test message to {{ notifications | length | plural("notification target") }}.{% endif %}</small></p>
       {% if "connectivity" in backend.admin_running %}<span aria-busy="true">Testing…</span>
       {% else %}{{ action("connectivity", "Test the connectivity", "plug") }}{% endif %}
     </div>

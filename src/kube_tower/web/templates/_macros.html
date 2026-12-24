@@ -17,9 +17,19 @@
 <span class="badge badge-{{ status.value }}">{{ icon(icons[status.value]) }}{{ status.value }}</span>
 {%- endmacro %}
 
+{% macro muted_badge(m, what="update") -%}
+{# An update or a vulnerability accepted by a rule of `mutes` (mutes.py): shown up to date, left out of the counts. #}
+{% if m %}<span class="badge badge-muted" title="{{ what | capitalize }} muted by the rule {{ m.rule }}{{ ': ' ~ m.reason if m.reason }}{{ ' (until ' ~ m.expires ~ ')' if m.expires }}{{ '. Not proposed: ' ~ m.versions | join(', ') if m.versions }}">{{ icon("muted") }}muted</span>{% endif %}
+{%- endmacro %}
+
+{% macro muted_note(m) -%}
+{# The detail of a muted update (detail panels). #}
+{% if m %}<p class="muted-note"><small>{{ icon("muted") }}Update{{ " to " ~ m.versions | join(", ") if m.versions }} muted by the rule <code>{{ m.rule }}</code>{{ ": " ~ m.reason if m.reason }}{{ ", until " ~ m.expires if m.expires }}. It shows again as soon as a version outside the rule is published.</small></p>{% endif %}
+{%- endmacro %}
+
 {% macro subchart_badge(d) -%}
 {# The status of a subchart, or "not deployed" when the values of the release leave it out. #}
-{% if d.deployed %}{{ badge(d.status) }}{% else -%}
+{% if d.deployed %}{{ badge(d.status) }}{{ muted_badge(d.muted) }}{% else -%}
 <span class="badge badge-not-deployed" title="Left out of the release: {{ d.not_deployed }} (version {{ d.status.value }})">{{ icon("not-running") }}not deployed</span>
 {%- endif %}
 {%- endmacro %}
@@ -86,13 +96,15 @@
 </div>
 {%- endmacro %}
 
-{% macro available_chips(counts, active, what="images") -%}
-{# Chips of the updates available (ui.available): a newer minor or patch release, a newer major version. #}
+{% macro available_chips(counts, active, what="images", muted=0, muted_active=False) -%}
+{# Chips of the updates available (ui.available): a newer minor or patch release, a newer major version, and
+   the items muted by a rule of `mutes` when there are some. #}
 <div class="counters">
   <small class="counters-label">Update</small>
   {% for kind, label in available_kinds.items() %}
   {{ chip("available", kind, active == kind, counts[kind], label, "Show only the " ~ what ~ " with a newer " ~ ("minor or patch release of their major version" if kind == "minor" else "major version")) }}
   {% endfor %}
+  {% if muted or muted_active %}{{ chip("muted", "1", muted_active, muted, icon("muted") ~ "muted", "Show only the " ~ what ~ " with an update or a vulnerability muted by a rule of mutes") }}{% endif %}
 </div>
 {%- endmacro %}
 
@@ -105,7 +117,7 @@
 {# The Update column of an image: the kind of update when it is outdated (major, minor, patch, new digest…). #}
 {% if r.status == Status.OUTDATED %}{% set kind = image_update(r) %}
 <span class="badge badge-outdated badge-{{ kind or 'outdated' }}" title="Outdated{{ ': ' ~ kind ~ ' update' if kind }}">{{ icon("outdated") }}{{ "new digest" if kind == "digest" else kind or "outdated" }}</span>
-{%- else %}{{ badge(r.status) }}{% endif %}
+{%- else %}{{ badge(r.status) }}{{ muted_badge(r.muted) }}{% endif %}
 {%- endmacro %}
 
 {% macro tag(value) -%}

@@ -1,4 +1,4 @@
-{% from "_macros.html" import badge, copy, digest, released, drawer, icon, links, rescan, severity_counts, tag, update_badge, version_cell %}
+{% from "_macros.html" import badge, copy, digest, released, drawer, icon, links, muted_note, rescan, severity_counts, tag, update_badge, version_cell %}
 {% set v = r.vulnerabilities %}
 {% set ref = r.image | string | urlencode %}
 {% macro usage_item(n) -%}
@@ -39,6 +39,7 @@
   <section class="detail-card" aria-label="Version">
     <small class="counters-label">Version</small>
     <p>{{ update_badge(r) }}{% if r.message %} <small>{{ r.message }}</small>{% endif %}</p>
+    {{ muted_note(r.muted) }}
     <div class="drawer-summary version-lines" aria-label="Current version, latest minor or patch release and latest major release">
       <small class="version-label">current</small>{{ version_cell(current[0], current[1], copyable=True, released_at=r.current_released if current[0] == r.image.tag else None, aged=True) }}
       <small class="version-label">latest minor/patch</small>{% if minor[0] or minor[1] %}{{ version_cell(minor[0], minor[1], current[1], warn=False, copyable=True, released_at=minor[2], aged=True) }}{% else %}<small class="muted-text">unknown</small>{% endif %}
@@ -73,6 +74,7 @@
     {% else %}
     <p><span class="badge badge-up-to-date">{{ icon("ok") }}no known vulnerability</span></p>
     {% endif %}
+    {% if v.muted %}<p class="muted-note"><small>{{ icon("muted") }}{{ v.muted | length | plural("vulnerability", "vulnerabilities") }} muted, not counted (see below).</small></p>{% endif %}
     {% if v.os_eosl %}
     <p class="tag-latest">{{ icon("warning") }}The OS of this image ({{ v.os }}) is end of life: it gets no more security fixes. Use a newer base image.</p>
     {% endif %}
@@ -160,6 +162,28 @@
       <td>{% call copy(x.package) %}<code>{{ x.package }}</code>{% endcall %}</td>
       <td><small>{{ copy(x.installed_version) }}</small></td>
       <td><small>{{ copy(x.fixed_version) if x.fixed_version else "no fix" }}</small></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+</details>
+{% endif %}
+
+{% if v and v.muted %}
+<details class="drawer-section">
+<summary><h4>Muted vulnerabilities ({{ v.muted | length }})</h4></summary>
+<p><small>Accepted by the rules of <code>mutes</code>: left out of the counts, the filters and the notifications.</small></p>
+<div class="overflow-auto">
+<table class="striped cve-table muted-list">
+  <thead><tr><th>ID</th><th>Severity</th><th>Package</th><th>Rule</th></tr></thead>
+  <tbody>
+  {% for x in v.muted %}
+    <tr>
+      <td>{% if x.url %}<a href="{{ x.url }}" target="_blank" rel="noopener">{{ x.id }}</a>{% else %}{{ x.id }}{% endif %}</td>
+      <td><span class="sev sev-{{ x.severity.value }}">{{ x.severity.value }}</span></td>
+      <td><code>{{ x.package }}</code> <small>{{ x.installed_version }}{{ " → " ~ x.fixed_version if x.fixed_version }}</small></td>
+      <td><small><code>{{ x.muted.rule }}</code>{{ ": " ~ x.muted.reason if x.muted.reason }}{{ ", until " ~ x.muted.expires if x.muted.expires }}</small></td>
     </tr>
   {% endfor %}
   </tbody>

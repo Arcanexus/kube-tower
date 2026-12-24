@@ -133,6 +133,21 @@
             <p>JSON API and Prometheus metrics, with a ready-made Grafana dashboard (graphs first, every table in a folded row) and alert examples. A <a href="https://github.com/Arcanexus/kube-tower/wiki/Homepage-and-dashboards">widget</a> for Homepage, Dashy, Glance or Homarr.</p>
           </article>
           <article class="card">
+            <svg><use href="icons.svg#i-muted"/></svg>
+            <h3>Mute what you accept</h3>
+            <p>Skip an update or accept a CVE for now, with the reason and an end date. Muted items leave every count and come back when a newer version is out or the rule expires.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-bell"/></svg>
+            <h3>Notifications</h3>
+            <p>One ntfy message per scan, only with what is new: an unreachable cluster, a critical CVE with a fix, a new major version. Your ntfy server, or the one of the chart.</p>
+          </article>
+          <article class="card">
+            <svg><use href="icons.svg#i-clipboard-check"/></svg>
+            <h3>Signed, with an SBOM</h3>
+            <p>The image and the chart are signed with cosign (Sigstore, keyless), and the image carries its SBOM and provenance. <a href="https://github.com/Arcanexus/kube-tower/wiki/Signed-images-and-SBOM">Verify them</a> before you deploy.</p>
+          </article>
+          <article class="card">
             <svg><use href="icons.svg#i-administration"/></svg>
             <h3>Made for triage</h3>
             <p>A To do list sorted by urgency, filters kept in the URL, detail panels where a click copies any value, per item rescans, live logs, dark theme and phones.</p>
@@ -148,6 +163,7 @@
         <div class="tabs" role="tablist" aria-label="Screenshots">
           <button role="tab" aria-selected="true" data-shot="images">Images</button>
           <button role="tab" aria-selected="false" data-shot="image-detail">Image details</button>
+          <button role="tab" aria-selected="false" data-shot="image-muted">Muting</button>
           <button role="tab" aria-selected="false" data-shot="charts">Helm charts</button>
           <button role="tab" aria-selected="false" data-shot="security">Security</button>
           <button role="tab" aria-selected="false" data-shot="clusters-page">Clusters</button>

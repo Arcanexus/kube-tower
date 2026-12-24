@@ -907,3 +907,106 @@ def test_krr_keeps_the_resources_settings(tmp_path):
     assert settings.resources.prometheus[0].url == "http://p:9090"
     docs = render(tmp_path, {})
     assert ("Deployment", "kt-kube-tower-krr") not in docs and not app_settings(tmp_path, docs).resources.enabled
+
+
+NTFY_TARGET = {
+    "name": "arcanexus",
+    "url": "https://notifs.example.com",
+    "topic": "kube-tower",
+    "existingSecret": "kube-tower-ntfy",
+}
+NTFY = {
+    "enabled": True,
+    "url": "https://ntfy.example.com",
+    "existingSecret": "kt-ntfy",
+    "ingress": {"enabled": True, "className": "traefik", "tls": [{"secretName": "t"}]},
+    "config": {"auth-access": ["kube-tower:kube-tower:wo", "alex:kube-tower:ro"]},
+}
+
+
+def test_notifications(tmp_path):
+    values = {
+        "notifications": {
+            "events": ["update-minor"],
+            "maxLines": 3,
+            "targets": [NTFY_TARGET, {"name": "open", "url": "https://ntfy.sh", "topic": 1234}],
+        }
+    }
+    docs = render(tmp_path, values)
+    settings = app_settings(tmp_path, docs).notifications
+    shared, open_topic = settings.targets
+    assert settings.events == ["update-minor"] and settings.max_lines == 3
+    assert (shared.url, shared.topic, shared.token_file) == (
+        "https://notifs.example.com",
+        "kube-tower",
+        "/etc/kube-tower/notifications/0/token",
+    )
+    assert open_topic.topic == "1234" and open_topic.token_file == ""
+    assert volumes(docs)["notification-0"]["secret"] == {"secretName": "kube-tower-ntfy", "optional": True}
+    assert "notification-1" not in volumes(docs)
+    mounts = {m["name"]: m["mountPath"] for m in container(docs)["volumeMounts"]}
+    assert mounts["notification-0"] == "/etc/kube-tower/notifications/0"
+    # Defaults: the events of the documentation, no target, no ntfy
+    docs = render(tmp_path, {})
+    assert app_settings(tmp_path, docs).notifications.events == ["cluster-unreachable", "cve-critical-fixable", "update-major"]
+    assert not [name for _, name in docs if "ntfy" in name]
+    render(tmp_path, {"notifications": None, "ntfy": None})  # helm upgrade --reuse-values from 1.4 has no such keys
+
+
+@pytest.mark.parametrize(
+    "target, message",
+    [
+        ({"name": "a", "url": "https://ntfy.sh", "topic": "t", "token": "x"}, "unknown key token"),
+        ({"name": "a", "url": "https://ntfy.sh", "topic": "t", "tokenKey": "t"}, "tokenKey needs existingSecret"),
+        ({"url": "https://ntfy.sh", "topic": "t"}, "name is required"),
+        ({"name": "a", "topic": "t"}, "url is required"),
+    ],
+)
+def test_notification_target_errors(tmp_path, target, message):
+    assert message in render_error(tmp_path, {"notifications": {"targets": [target]}})
+
+
+def test_ntfy_server(tmp_path):
+    docs = render(tmp_path, {"ntfy": NTFY, "networkPolicy": {"enabled": True}, "notifications": {"targets": [NTFY_TARGET]}})
+    config = yaml.safe_load(docs[("ConfigMap", "kt-kube-tower-ntfy")]["data"]["server.yml"])
+    assert config["base-url"] == "https://ntfy.example.com" and config["auth-default-access"] == "deny-all"
+    assert config["auth-access"] == NTFY["config"]["auth-access"]
+    deployment = docs[("Deployment", "kt-kube-tower-ntfy")]["spec"]
+    assert (deployment["replicas"], deployment["strategy"]) == (1, {"type": "Recreate"})
+    spec = deployment["template"]["spec"]
+    assert spec["automountServiceAccountToken"] is False and spec["securityContext"]["runAsNonRoot"] is True
+    env = {e["name"]: e["valueFrom"]["secretKeyRef"] for e in spec["containers"][0]["env"]}
+    assert env == {
+        "NTFY_AUTH_USERS": {"name": "kt-ntfy", "key": "users"},
+        "NTFY_AUTH_TOKENS": {"name": "kt-ntfy", "key": "tokens"},
+    }
+    service = docs[("Service", "kt-kube-tower-ntfy")]["spec"]
+    assert service["selector"] == deployment["template"]["metadata"]["labels"]
+    assert docs[("Service", "kt-kube-tower")]["spec"]["selector"].items() - service["selector"].items()
+    assert docs[("Ingress", "kt-kube-tower-ntfy")]["spec"]["rules"][0]["host"] == "ntfy.example.com"
+    egress = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]["egress"]
+    assert [r["ports"] for r in egress if r.get("to") == [{"podSelector": {"matchLabels": service["selector"]}}]] == [
+        [{"port": 8080, "protocol": "TCP"}]
+    ]
+    # The ntfy of the chart is a target too, after those of the values
+    targets = app_settings(tmp_path, docs).notifications.targets
+    assert [(t.name, t.url, t.topic, t.token_file) for t in targets][1] == (
+        "ntfy",
+        "http://kt-kube-tower-ntfy",
+        "kube-tower",
+        "/etc/kube-tower/notifications/1/token",
+    )
+    assert volumes(docs)["notification-1"]["secret"] == {"secretName": "kt-ntfy", "optional": True}
+
+
+@pytest.mark.parametrize(
+    "change, message",
+    [
+        ({"url": ""}, "ntfy.url"),
+        ({"url": "https://example.com/ntfy"}, "ntfy.url"),
+        ({"existingSecret": ""}, "ntfy.existingSecret"),
+        ({"config": {"auth-users": ["alex:hash:admin"]}}, "auth-users"),
+    ],
+)
+def test_ntfy_server_errors(tmp_path, change, message):
+    assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})

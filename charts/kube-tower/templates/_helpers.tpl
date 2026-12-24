@@ -226,3 +226,24 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $url := required "dex.enabled needs auth.url: the URL users open kube-tower with" .Values.auth.url }}
 {{- printf "%s/api/dex" (trimSuffix "/" $url) }}
 {{- end }}
+
+{{/*
+ntfy of the chart (ntfy.enabled), and the notification targets: notifications.targets, then that ntfy reached
+by its Service.
+*/}}
+{{- define "kube-tower.ntfySelectorLabels" -}}
+app.kubernetes.io/name: {{ include "kube-tower.name" . }}-ntfy
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- define "kube-tower.notificationTargets" -}}
+{{- $targets := (.Values.notifications).targets | default list }}
+{{- if (.Values.ntfy).enabled }}
+{{- $target := dict "name" "ntfy" "url" (printf "http://%s-ntfy" (include "kube-tower.fullname" .)) "topic" (.Values.ntfy.topic | default "kube-tower") }}
+{{- with .Values.ntfy.existingSecret }}
+{{- $target = merge $target (dict "existingSecret" . "tokenKey" "token") }}
+{{- end }}
+{{- $targets = append $targets $target }}
+{{- end }}
+{{- toJson $targets }}
+{{- end }}

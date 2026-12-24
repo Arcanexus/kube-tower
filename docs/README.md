@@ -45,6 +45,8 @@ the CPU and memory each container reserves next to what it really uses.
 | [Scaling](scaling.md) | distributed mode: UI, controller, worker and Trivy pods, Valkey, sizing |
 | [Metrics and Grafana](metrics.md) | Prometheus metrics, PromQL examples, alerts, Grafana dashboard |
 | [Homepage and dashboards](dashboards.md) | a kube-tower widget on Homepage, Dashy, Glance or Homarr, from `GET /api/summary` |
+| [Notifications](notifications.md) | one ntfy message per scan with what is new: unreachable clusters, critical CVEs, major updates; the ntfy of the chart |
+| [Muting](muting.md) | accept an update or a vulnerability for now: rules with a reason and an end date |
 
 ## Use the UI
 
@@ -69,6 +71,7 @@ the CPU and memory each container reserves next to what it really uses.
 | [API](api.md) | JSON endpoints, authentication, examples |
 | [Permissions](permissions.md) | every Kubernetes permission, and the options that widen them |
 | [Network and ports](network.md) | ports, endpoints, outbound connections, network policies |
+| [Signed images and SBOM](supply-chain.md) | verify the cosign signature of the image and the chart, read their SBOM |
 
 ## Help and internals
 

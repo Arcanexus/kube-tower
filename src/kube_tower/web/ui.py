@@ -35,6 +35,7 @@ from kube_tower.models import (
     Status,
     Usage,
 )
+from kube_tower.mutes import is_muted, rule_usage
 from kube_tower.processes import ProcessInfo, RoleStatus, roles_status
 from kube_tower.resources import krr_process
 from kube_tower.scanner import chart_key, image_key
@@ -637,6 +638,7 @@ def mount(app: FastAPI) -> None:
         p = request.query_params
         q, status, severity, fixable = p.get("q", ""), p.get("status", ""), p.get("severity", ""), p.get("fixable", "") == "1"
         update_available = p.get("available", "")  # minor or major (AVAILABLE)
+        muted = p.get("muted", "") == "1"  # only what a rule of `mutes` mutes
         cluster, running = global_filters(request)
         # Set by the links of the Overview: a registry, a kind of pending update (major, minor...).
         registry, update = p.get("registry", ""), p.get("update", "")
@@ -680,6 +682,7 @@ def mount(app: FastAPI) -> None:
             and (level is None or counts[id(r)].get(level))
             and (not fixable or _fixable(r) > 0)
             and (not update_available or update_available in kinds[id(r)])
+            and (not muted or is_muted(r))
         ]
         listing = list_page(request, "images", rows, IMAGE_COLUMNS)
         return render(
@@ -697,6 +700,8 @@ def mount(app: FastAPI) -> None:
             with_fix=with_fix,
             update_available=update_available,
             available_counts=available_counts,
+            muted=muted,
+            muted_count=sum(1 for r in matching if is_muted(r)),
             found=found,
             chips=chips,
         )
@@ -725,6 +730,7 @@ def mount(app: FastAPI) -> None:
     async def charts(request: Request):
         q, status = request.query_params.get("q", ""), request.query_params.get("status", "")
         update_available = request.query_params.get("available", "")  # minor or major (AVAILABLE)
+        muted = request.query_params.get("muted", "") == "1"  # only what a rule of `mutes` mutes
         cluster, _ = global_filters(request)
         matching = [
             c
@@ -736,7 +742,9 @@ def mount(app: FastAPI) -> None:
         rows = [
             c
             for c in matching
-            if (not status or c.worst_status.value == status) and (not update_available or update_available in kinds[id(c)])
+            if (not status or c.worst_status.value == status)
+            and (not update_available or update_available in kinds[id(c)])
+            and (not muted or is_muted(c))
         ]
         listing = list_page(request, "charts", rows, CHART_COLUMNS)
         subcharts = sum(1 for c in matching if c.status != Status.OUTDATED and c.worst_status == Status.OUTDATED)
@@ -751,6 +759,8 @@ def mount(app: FastAPI) -> None:
             status=status,
             update_available=update_available,
             available_counts={k: sum(1 for c in matching if k in kinds[id(c)]) for k in AVAILABLE},
+            muted=muted,
+            muted_count=sum(1 for c in matching if is_muted(c)),
             outdated_subcharts=subcharts,
         )
 
@@ -980,6 +990,7 @@ def mount(app: FastAPI) -> None:
                 "charts": [c for c in charts if snapshot.chart(*c.key)],
             },
             "trivy_settings": request.app.state.settings.vulnerabilities,
+            "notifications": request.app.state.settings.notifications.targets,
         }
 
     def render_administration(request: Request, notice: str = "", error: str = "") -> HTMLResponse:
@@ -1027,6 +1038,7 @@ def mount(app: FastAPI) -> None:
                 "auth": auth,
                 "settings_yaml": yaml.safe_dump(_camel(dataclasses.asdict(settings)), sort_keys=False),
                 "sections": settings_sections(settings),
+                "mutes": rule_usage(backend.snapshot, settings.mutes),
             }
         elif tab == "api" and (auth := getattr(request.app.state, "auth", None)):
             context = {"api_keys": [(k, k.expires_at(), auth.api_key_state(k)) for k in settings.auth.api_keys]}

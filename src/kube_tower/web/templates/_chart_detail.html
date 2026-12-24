@@ -1,4 +1,4 @@
-{% from "_macros.html" import badge, chart_version_cell, copy, drawer, released, icon, links, rescan, subchart_badge %}
+{% from "_macros.html" import badge, chart_version_cell, copy, drawer, released, icon, links, muted_badge, muted_note, rescan, subchart_badge %}
 {% set query = "cluster=" ~ (c.cluster | urlencode) ~ "&namespace=" ~ (c.app_namespace | urlencode) ~ "&app=" ~ (c.application | urlencode) ~ "&chart=" ~ (c.chart | urlencode) %}
 {% macro chart_versions(version, latest, released_at=None) -%}
 <span class="tree-versions">{{ copy(version) if version else "n/a" }}{% if is_newer(latest, version) %} <span class="arrow" aria-hidden="true">→</span> {{ copy(latest) }} {{ released(released_at) }}{% endif %}</span>
@@ -15,8 +15,10 @@
 {% set actions %}{{ rescan([("Check versions", "api/rescan/chart?" ~ query, "Check the versions of this chart and its subcharts again")], "charts/detail?" ~ query, rescanning, checking_versions) }}{% endset %}
 {% call drawer(c.chart, c.application ~ " · " ~ c.cluster, actions) %}
 {% set minor, major = chart_updates(c) %}
-<p>{{ badge(c.status) }}{% if c.message %} <small>{{ c.message }}</small>{% endif %}
+<p>{{ badge(c.status) }}{{ muted_badge(c.muted) }}{% if c.message %} <small>{{ c.message }}</small>{% endif %}
   {% if c.worst_status != c.status %}<br><small>Subcharts: </small>{{ badge(c.worst_status) }}{% endif %}</p>
+{{ muted_note(c.muted) }}
+{% for _, d in c.walk() if d.muted %}<p class="muted-note"><small>{{ icon("muted") }}Subchart <code>{{ d.name }}</code>: update to {{ d.muted.versions | join(", ") }} muted by the rule <code>{{ d.muted.rule }}</code>{{ ": " ~ d.muted.reason if d.muted.reason }}{{ ", until " ~ d.muted.expires if d.muted.expires }}.</small></p>{% endfor %}
 {% if c.latest_version %}
 <div class="drawer-summary version-lines" aria-label="Current version, latest minor or patch release and latest major release">
   <small class="version-label">current</small>{{ chart_version_cell(c.version, c.current_released) }}
@@ -28,7 +30,7 @@
 <h4>Subcharts</h4>
 {% if c.dependencies %}
 <ul class="tree-list" aria-label="Subchart tree">
-  <li>{{ icon("charts") }}<strong>{{ copy(c.chart) }}</strong> {{ chart_versions(c.version, c.latest_version, c.latest_released) }} {{ badge(c.status) }}
+  <li>{{ icon("charts") }}<strong>{{ copy(c.chart) }}</strong> {{ chart_versions(c.version, c.latest_version, c.latest_released) }} {{ badge(c.status) }}{{ muted_badge(c.muted) }}
     <ul>{% for d in c.dependencies %}{{ subchart_item(d) }}{% endfor %}</ul></li>
 </ul>
 {% else %}

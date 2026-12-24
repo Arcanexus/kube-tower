@@ -37,6 +37,8 @@ from kube_tower.models import (
     Status,
     VulnerabilityReport,
 )
+from kube_tower.mutes import mute_snapshot
+from kube_tower.notify import Notifier, compose, new_findings
 from kube_tower.registry.auth import AuthResults, Credentials, TokenCache
 from kube_tower.registry.helm import HelmClient, IndexCache
 from kube_tower.registry.oci import OCIClient
@@ -212,6 +214,8 @@ class Scanner:
                 snap = await run_in_thread("scanner", lambda: asyncio.run(self._scan()))
             finally:
                 self.versions_started_at = None
+            # The scan before, for the notifications: what this one finds that it did not is new.
+            previous = self.snapshot
             # Versions are shown as soon as they are checked, vulnerabilities fill in afterwards.
             self.snapshot = snap
         # The CPU and memory recommendations (krr) and the vulnerabilities (Trivy) fill in at the same time.
@@ -220,8 +224,36 @@ class Scanner:
             phases.append(self._resources_phase(snap))
         if self.settings.vulnerabilities.enabled:
             phases.append(self._vulnerability_phase(snap))
-        await asyncio.gather(*phases)
+        try:
+            await asyncio.gather(*phases)
+        finally:
+            self.notify(previous, snap)
         return snap
+
+    def notify(self, previous: Snapshot, snap: Snapshot) -> None:
+        """One message to the notification targets with what is new since the scan before (muted items left
+        out), sent in the background: the tries again of a target that does not answer delay nothing."""
+        settings = self.settings.notifications
+        if not settings.targets or not settings.events:
+            return
+        mutes = self.settings.mutes
+        try:
+            found = new_findings(
+                mute_snapshot(previous, mutes), mute_snapshot(snap, mutes), settings.events, self.settings.vulnerabilities.enabled
+            )
+        except Exception:  # noqa: BLE001 - a message never fails a scan
+            log.exception("notifications: cannot compare this scan with the one before")
+            return
+        if previous.finished_at is None:
+            log.info("notifications: first scan, the reference for the next ones (nothing sent)")
+            return
+        if not found:
+            log.info("notifications: nothing new since the scan before")
+            return
+        log.info("notifications: %d new item(s) to tell", len(found))
+        task = asyncio.create_task(Notifier(settings).send(compose(found, settings.max_lines)))
+        self._rescans.add(task)
+        task.add_done_callback(self._rescans.discard)
 
     def _reused_resources(self, clusters: list[str]) -> tuple[list[ResourceRecommendation], list[ResourceScan]]:
         """The krr results of the previous snapshot still fresh (resources.interval), for these clusters.

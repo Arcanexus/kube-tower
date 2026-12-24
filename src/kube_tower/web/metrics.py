@@ -22,6 +22,7 @@ from prometheus_client.registry import Collector
 from kube_tower import __version__
 from kube_tower.lifecycle import days_left, plain_version
 from kube_tower.models import ImageReport, Severity, Snapshot, Status
+from kube_tower.mutes import mute_snapshot
 from kube_tower.versions import update_kind
 from kube_tower.web.updates import AVAILABLE, available, chart_updates, image_updates
 
@@ -45,14 +46,16 @@ def _workload_usages(r: ImageReport) -> set[tuple[str, str, str, str, str]]:
 
 
 class SnapshotCollector(Collector):
-    def __init__(self, backend):
+    def __init__(self, backend, mutes=()):
         self.backend = backend
+        self.mutes = mutes  # rules of `mutes`: muted updates and vulnerabilities are not counted
 
     def describe(self):
         return []  # labels depend on the snapshot: nothing to check at registration
 
     def collect(self):
-        snap: Snapshot = self.backend.snapshot
+        snap: Snapshot = mute_snapshot(self.backend.snapshot, self.mutes)
+        yield self._muted(snap)
         yield from self._images(snap)
         yield from self._updates(snap)
         yield from self._vulnerabilities(snap)
@@ -381,10 +384,19 @@ class SnapshotCollector(Collector):
             scans.add_metric([result], count)
         yield scans
 
+    @staticmethod
+    def _muted(snap: Snapshot) -> GaugeMetricFamily:
+        """What the rules of `mutes` hide now: image and chart updates, vulnerabilities."""
+        muted = GaugeMetricFamily("kube_tower_muted", "Updates and vulnerabilities muted by the rules of mutes", labels=["kind"])
+        muted.add_metric(["image"], sum(1 for r in snap.images if r.muted))
+        muted.add_metric(["chart"], sum(1 for c in snap.charts for d in (c, *(d for _, d in c.walk())) if d.muted))
+        muted.add_metric(["vulnerability"], sum(len(r.vulnerabilities.muted) for r in snap.images if r.vulnerabilities))
+        return muted
+
 
 @router.get("/metrics", include_in_schema=False)
 async def metrics(request: Request) -> Response:
     registry = CollectorRegistry(auto_describe=False)
-    registry.register(SnapshotCollector(request.app.state.backend))
+    registry.register(SnapshotCollector(request.app.state.backend, request.app.state.settings.mutes))
     # In a thread: one series per image, chart and vulnerability count, the pages wait for nothing.
     return Response(await asyncio.to_thread(generate_latest, registry), media_type=CONTENT_TYPE_LATEST)

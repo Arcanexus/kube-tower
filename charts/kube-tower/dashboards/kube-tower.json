@@ -1822,6 +1822,15 @@
           },
           "expr": "count(kube_tower_chart_dependency_outdated{job=~\"$job\", cluster=~\"$cluster\"} == 1)",
           "legendFormat": "subcharts"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(kube_tower_muted{job=~\"$job\", kind=~\"image|chart\"}) or vector(0)",
+          "legendFormat": "muted updates"
         }
       ],
       "options": {
@@ -2477,6 +2486,15 @@
           },
           "expr": "sum by (severity) (kube_tower_image_vulnerabilities{job=~\"$job\"} and on (image, tag) group by (image, tag) (kube_tower_image_workload_info{job=~\"$job\", cluster=~\"$cluster\"} or kube_tower_image_nodes{job=~\"$job\", cluster=~\"$cluster\"}))",
           "legendFormat": "{{severity}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(kube_tower_muted{job=~\"$job\", kind=\"vulnerability\"}) or vector(0)",
+          "legendFormat": "muted"
         }
       ],
       "options": {

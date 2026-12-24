@@ -6,6 +6,34 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Muting (`mutes`, Helm values `config.mutes`): accept an update or a vulnerability for now with a rule: an
+  image (`registry/repository` or the whole reference) or a chart (subcharts too) with `version`, an fnmatch
+  pattern on the versions proposed, or a vulnerability (`cve`, on every image or on those matching `image`),
+  each with a `reason` and an optional `expires`. A muted update shows up to date with a *muted* badge and
+  comes back as soon as a version outside the pattern is published; muted vulnerabilities leave the counts
+  and are listed apart in the image panel. The Overview, `/api/summary`, the metrics and the notifications
+  leave muted items out. **muted** chips on the Images and Helm charts pages, a *Muted updates and
+  vulnerabilities* card in Administration > Credentials and settings (what each rule mutes now, expired
+  rules), metric `kube_tower_muted{kind}`, shown in the *over time* graphs of the Grafana dashboard. New
+  documentation page *Muting*.
+- Notifications on ntfy: after each scan, one message with what is new since the scan before, by default an
+  unreachable cluster, a critical vulnerability with a fix and a new major version of an image or a chart
+  (`notifications.events`: also `cve-critical`, `cve-high-fixable`, `update-minor`), at most
+  `notifications.maxLines` lines per kind, high priority for the urgent ones, a tap opens kube-tower. The
+  first scan without a stored snapshot is the reference; vulnerabilities are compared once both scans have
+  finished theirs; muted items are never told. Targets (`notifications.targets`: ntfy server, topic,
+  access token from `existingSecret`, read at each message), new tries on `429` and `5xx`, and a test
+  message from the connectivity test of the Administration. New documentation page *Notifications*.
+- Helm chart: `ntfy.enabled` deploys an ntfy server of its own (access control on, users and tokens from
+  `ntfy.existingSecret`, optional Ingress and PersistentVolumeClaim, `server.yml` keys in `ntfy.config`),
+  added to the targets as `ntfy`, with the NetworkPolicy egress to it.
+- The image and the chart are signed with cosign (keyless, the identity of the GitHub Actions workflow, in
+  Sigstore's transparency log). The image carries an SBOM and the provenance of each platform (BuildKit
+  attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
+  (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
+
 ## [1.4.0] - 2026-12-19
 
 ### Added
