@@ -40,6 +40,8 @@ kube-tower connects, in `https://` only when credentials are involved:
 - with a cloud `provider` of [registries](registries.md), to the token services of the cloud (and the GKE
   metadata server `169.254.169.254:80`);
 - to the OIDC provider with single sign-on, see [authentication](authentication.md);
+- from the controller, after a scan with something new, to the ntfy servers of the
+  [notification targets](notifications.md) (and from the pod running the connectivity test);
 - from the controller, once per scan, to `endoflife.date` and `api.osv.dev` for the end of life and the
   vulnerabilities of the Kubernetes and containerd versions (`kubernetesVersions`, see the
   [Clusters page](ui-clusters.md#where-the-data-comes-from)).

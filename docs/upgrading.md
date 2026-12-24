@@ -20,6 +20,16 @@ Bump `targetRevision` to the new chart version in the Application and sync.
 
 Read the [changelog](../CHANGELOG.md) for every change. What needs a step of yours:
 
+### 1.5.0: muting, notifications, signed images
+
+- Nothing to change: no new permission, notifications and mutes are off until you configure them.
+- [Mute](muting.md) the updates and vulnerabilities you accept for now with `config.mutes`.
+- Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
+  (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
+  ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
+- From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
+  [verify them](supply-chain.md) before deploying, or in an admission policy.
+
 ### 1.4.0: API keys and the summary endpoint
 
 - Nothing to change: no new permission, every new setting is off by default.

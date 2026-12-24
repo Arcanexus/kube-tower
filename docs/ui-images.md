@@ -59,6 +59,10 @@ Also shown:
   minor or patch release, or a newer calendar or build version: the safe update), *major* those with a
   newer major version. An image behind in its major version with a newer major version published is in
   both. A tag pushed again (new digest) is in neither. The Overview links to them.
+- **muted** (Update row, when a rule mutes something): the images with an update or vulnerabilities
+  muted by a rule of [`mutes`](muting.md). A muted update shows the image up to date, with a *muted*
+  badge whose tooltip gives the rule and its reason; muted vulnerabilities leave the counts, and the
+  detail panel lists them apart under *Muted vulnerabilities*.
 
 ## Detail panel
 

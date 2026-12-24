@@ -42,6 +42,12 @@ The full list with comments is the chart's
 | `auth.sessionDuration` / `.metricsPublic` | `24h` / `true` | Session length; `/metrics` open for Prometheus or behind the login |
 | `auth.apiKeys` | `[]` | API keys for scripts and home dashboards: `name`, `role`, `existingSecret`, `key` (default `apiKey`), `expires` (optional), see [authentication](authentication.md#api-keys) |
 | `auth.summaryPublic` | `false` | `/api/summary` behind the login (an API key...) or open for home dashboards |
+| `notifications.events` / `.maxLines` / `.url` | `[cluster-unreachable, cve-critical-fixable, update-major]` / `10` / `""` | What a scan tells on ntfy when it is new, lines per kind, link of the messages (empty: `auth.url`), see [notifications](notifications.md) |
+| `notifications.targets` | `[]` | ntfy servers and topics: `name`, `url`, `topic`, `existingSecret` and `tokenKey` (default `token`) of an access token |
+| `ntfy.enabled` / `.url` / `.topic` / `.existingSecret` | `false` / `""` / `kube-tower` / `""` | An [ntfy server of the chart](notifications.md#ntfy-of-the-chart), added to the targets as `ntfy`; `url` is its address for phones and browsers (own host name); the Secret holds `users`, `tokens` and `token` |
+| `ntfy.config` / `.existingClaim` / `.ingress.*` | `{}` / `""` / disabled | More keys of its `server.yml`, PVC of its messages, Ingress on the host of `ntfy.url` |
+| `ntfy.image` / `.resources` / `.nodeSelector` / `.tolerations` / `.affinity` | `docker.io/binwiederhier/ntfy:v2.39.0` / 10m CPU, 32Mi | ntfy pod |
+| `config.mutes` | `[]` | Updates and vulnerabilities accepted for now, see [muting](muting.md) |
 | `rbac.create` | `true` | Read-only ClusterRole and Role for cluster Secrets (and, with `auth.enabled`, `get` / `create` on the auth Secret) |
 | `serviceAccount.create` / `.name` / `.annotations` | `true` / `""` / `{}` | ServiceAccount |
 | `service.type` / `service.port` | `ClusterIP` / `80` | Service |
@@ -74,6 +80,6 @@ The full list with comments is the chart's
 | `nodeSelector`, `tolerations`, `affinity`, `podAnnotations`, `podLabels`, `imagePullSecrets` | | Usual pod settings |
 | `extraInitContainers`, `extraEnv`, `extraVolumes`, `extraVolumeMounts` | `[]` | Added to the kube-tower pod, e.g. to copy an [exec plugin](clusters.md#managed-clusters-eks-gke-aks-exec-plugins) |
 | `podSecurityContext`, `securityContext` | non-root, read-only root FS | Hardened by default |
-| `networkPolicy.enabled` | `false` | NetworkPolicies of the kube-tower pod, the Trivy server, krr, Dex and Valkey, see [network policies](network.md#network-policies) |
+| `networkPolicy.enabled` | `false` | NetworkPolicies of the kube-tower pod (with the egress to the ntfy of the chart), the Trivy server, krr, Dex and Valkey, see [network policies](network.md#network-policies) |
 | `networkPolicy.ingress.from` | `[]` (any pod) | Who may reach the UI, API and `/metrics` (port `http` only) |
 | `networkPolicy.egress.ports` / `.to` / `.extra` | `443`, `6443` / anywhere / `[]` | What kube-tower may reach besides DNS and the Trivy server |
