@@ -7,7 +7,8 @@ NetworkPolicies.
 
 | Port | Served by | Paths |
 | --- | --- | --- |
-| `8080` (`http`) | every pod | pages, `/api/...`, `/metrics` (controller), `/healthz`, `/readyz`, `/leaderz` |
+| `8080` (`http`) | every pod | pages, `/api/...`, `/healthz`, `/readyz`, `/leaderz` (and `/metrics` with `metrics.port: 0`) |
+| `9090` (`metrics`) | controller (`metrics.port`) | `/metrics` only, without login; the ingress does not publish it |
 | `6379` | Valkey | Redis protocol: every pod in distributed mode, the controller only in single mode |
 | `5556` | Dex (`dex.enabled`) | Dex, reached only by the pods with the `ui` role, which serve it on `/api/dex/` |
 | `8080` (`krr`) | krr (`krr.enabled`) | `POST /run` from the pods running the `worker` role (ServiceAccount token checked), `/healthz` |
@@ -21,7 +22,7 @@ and its NetworkPolicy lets only the kube-tower pods reach it, even with `network
 | `/healthz` | liveness probe |
 | `/readyz` | readiness probe: 200 once the first scan has finished (a standby controller answers 503) |
 | `/leaderz` | 200 on the active controller only (distributed mode) |
-| `/metrics` | Prometheus metrics of the last scan (controller), see [metrics](metrics.md) |
+| `/metrics` | Prometheus metrics of the last scan (controller, port `metrics`), see [metrics](metrics.md) |
 | `/api/...` | JSON API, see [API](api.md) |
 
 ## Outbound connections
@@ -57,8 +58,9 @@ The browser of the user, not kube-tower, asks GitHub for the latest release on t
 `networkPolicy.enabled: true` restricts the network of the kube-tower pod (and of the Trivy server)
 with NetworkPolicies, enforced by CNIs such as Calico or Cilium:
 
-- **Ingress**: only the `http` port of kube-tower, from `networkPolicy.ingress.from` (any pod when
-  empty). The Trivy server only accepts kube-tower.
+- **Ingress**: the `http` port of kube-tower, from `networkPolicy.ingress.from` (any pod when
+  empty), and the `metrics` port of the controller from `networkPolicy.ingress.metricsFrom` (any pod
+  when empty). The Trivy server only accepts kube-tower.
 - **Egress**: DNS, the Trivy server, and `networkPolicy.egress.ports` (`443` and `6443`) towards
   `networkPolicy.egress.to` (anywhere when empty). kube-tower reaches the Kubernetes API servers, the
   registries, the Helm repositories, the git hosts and, in standalone mode, the Trivy database
@@ -73,9 +75,10 @@ networkPolicy:
       - namespaceSelector:
           matchLabels:
             kubernetes.io/metadata.name: ingress-nginx
+    metricsFrom:                                     # port metrics (9090)
       - namespaceSelector:
           matchLabels:
-            kubernetes.io/metadata.name: monitoring      # Prometheus scraping /metrics
+            kubernetes.io/metadata.name: monitoring  # Prometheus scraping /metrics
   egress:
     ports:
       - port: 443

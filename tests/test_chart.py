@@ -387,7 +387,10 @@ def test_network_policies(tmp_path):
     docs = render(tmp_path, {"networkPolicy": {"enabled": True}})
     policy = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]
     assert policy["podSelector"]["matchLabels"] == docs[("Service", "kt-kube-tower")]["spec"]["selector"]
-    assert policy["ingress"] == [{"ports": [{"port": "http", "protocol": "TCP"}]}]
+    assert policy["ingress"] == [
+        {"ports": [{"port": "http", "protocol": "TCP"}]},
+        {"ports": [{"port": "metrics", "protocol": "TCP"}]},
+    ]
     dns, egress = policy["egress"]  # no Trivy server rule without the server
     assert {p["port"] for p in dns["ports"]} == {53} and "to" not in dns
     assert [p["port"] for p in egress["ports"]] == [443, 6443] and "to" not in egress
@@ -538,7 +541,10 @@ def test_distributed_mode(tmp_path):
     controller = deployment(docs, "controller")["template"]["spec"]
     assert controller["containers"][0]["readinessProbe"]["httpGet"]["path"] == "/healthz"
     assert {"name": "POD_NAME", "valueFrom": {"fieldRef": {"fieldPath": "metadata.name"}}} in controller["containers"][0]["env"]
-    assert controller["containers"][0]["ports"] == [{"name": "http", "containerPort": 8080}]
+    assert controller["containers"][0]["ports"] == [
+        {"name": "http", "containerPort": 8080},
+        {"name": "metrics", "containerPort": 9090},
+    ]
     # The ui pods reach no Kubernetes API nor registry: no token, no credentials
     ui = deployment(docs, "ui")["template"]["spec"]
     assert ui["automountServiceAccountToken"] is False
@@ -555,7 +561,7 @@ def test_distributed_mode(tmp_path):
     assert docs[("Service", "kt-kube-tower")]["spec"]["selector"]["kube-tower.arcanexus.com/ui"] == "true"
     active = docs[("Service", "kt-kube-tower-controller")]["spec"]
     assert active["selector"]["kube-tower.arcanexus.com/active-controller"] == "true"
-    assert [p["port"] for p in active["ports"]] == [8080]
+    assert [p["port"] for p in active["ports"]] == [8080, 9090]
     monitored = docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["selector"]["matchLabels"]
     assert monitored["app.kubernetes.io/component"] == "controller"
     lease = docs[("Role", "kt-kube-tower-leader-election")]["rules"]
@@ -692,7 +698,10 @@ def test_existing_redis_in_distributed_mode(tmp_path):
 def test_distributed_network_policy(tmp_path):
     docs = render(tmp_path, DISTRIBUTED | {"networkPolicy": {"enabled": True}})
     spec = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]
-    assert spec["ingress"] == [{"ports": [{"port": "http", "protocol": "TCP"}]}]  # no internal port anymore
+    assert spec["ingress"] == [
+        {"ports": [{"port": "http", "protocol": "TCP"}]},
+        {"ports": [{"port": "metrics", "protocol": "TCP"}]},
+    ]  # no internal port
     assert not any({"port": 8081, "protocol": "TCP"} in rule.get("ports", []) for rule in spec["egress"])
     assert {"port": 6379, "protocol": "TCP"} in spec["egress"][-1]["ports"]  # every pod reaches Valkey
 
@@ -1045,6 +1054,37 @@ def test_ntfy_server(tmp_path):
 )
 def test_ntfy_server_errors(tmp_path, change, message):
     assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})
+
+
+def test_metrics_on_a_port_of_their_own(tmp_path):
+    """/metrics of the controller on metrics.port, which the ingress (UI port) does not publish."""
+    docs = render(
+        tmp_path,
+        {
+            "serviceMonitor": {"enabled": True},
+            "networkPolicy": {
+                "enabled": True,
+                "ingress": {
+                    "metricsFrom": [{"namespaceSelector": {"matchLabels": {"kubernetes.io/metadata.name": "monitoring"}}}]
+                },
+            },
+        },
+    )
+    assert env(docs[("Deployment", "kt-kube-tower")]["spec"])["KUBE_TOWER_METRICS_PORT"] == "9090"
+    ports = {p["name"]: p["port"] for p in docs[("Service", "kt-kube-tower")]["spec"]["ports"]}
+    assert ports == {"http": 80, "metrics": 9090}
+    assert docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["endpoints"][0]["port"] == "metrics"
+    rule = docs[("NetworkPolicy", "kt-kube-tower")]["spec"]["ingress"][1]
+    assert rule["ports"] == [{"port": "metrics", "protocol": "TCP"}] and rule["from"][0]["namespaceSelector"]
+    # Distributed: the controllers only, through their Service
+    docs = render(tmp_path, DISTRIBUTED | {"serviceMonitor": {"enabled": True}})
+    assert [p["name"] for p in docs[("Service", "kt-kube-tower")]["spec"]["ports"]] == ["http"]
+    assert [p["name"] for p in docs[("Service", "kt-kube-tower-controller")]["spec"]["ports"]] == ["http", "metrics"]
+    assert "KUBE_TOWER_METRICS_PORT" not in env(deployment(docs, "ui"))
+    # metrics.port 0: on the UI port, as before
+    docs = render(tmp_path, {"metrics": {"port": 0}, "serviceMonitor": {"enabled": True}})
+    assert "KUBE_TOWER_METRICS_PORT" not in env(docs[("Deployment", "kt-kube-tower")]["spec"])
+    assert docs[("ServiceMonitor", "kt-kube-tower")]["spec"]["endpoints"][0]["port"] == "http"
 
 
 def _proxy_rules(docs):

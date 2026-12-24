@@ -113,7 +113,7 @@ Some things are not split by cluster, so give them with care to a limited role:
 | `scan`, `retry`, `trivy` | They act on every cluster: a full scan, the retry of everything that failed, the Trivy database |
 | `logs`, `settings` | The logs and the settings name every cluster |
 | Registries and Helm repositories of the connectivity test | They are shared by the clusters |
-| `/metrics` | Prometheus scrapes it without a user |
+| `/metrics` | Prometheus scrapes it without a user, on the `metrics` port that the ingress does not publish |
 | End of life and CVEs of the Kubernetes and containerd versions (`platform` in `/api/snapshot`) | They are looked up per version, not per cluster: a version run only by another cluster can show there, without its cluster's name |
 
 ## In the UI and the API

@@ -386,7 +386,8 @@ auth:
   # with random values by kube-tower at startup when it does not exist (like argocd-initial-admin-secret),
   # kept on upgrades and ArgoCD syncs. Set it to bring your own (ExternalSecret...).
   existingSecret: ""
-  # /metrics stays open for Prometheus; false: it needs the Basic auth of a local user.
+  # With metrics.port 0, /metrics on the UI port stays open for Prometheus; false: it needs the Basic auth of
+  # a local user.
   metricsPublic: true
   # true: /api/summary (the counters of the Overview, for a Homepage widget...) is open without login. false:
   # it needs a login, an API key for instance. See docs/dashboards.md.
@@ -463,6 +464,12 @@ ingress:
         - path: /
           pathType: Prefix
   tls: []
+
+# /metrics of the controller on a port of its own, without login, which the ingress does not publish (it
+# exposes the UI port only): the inventory (clusters, workloads, images, vulnerabilities) stays inside the
+# cluster. The ServiceMonitor scrapes this port. 0: /metrics on the UI port, open unless auth.metricsPublic false.
+metrics:
+  port: 9090
 
 serviceMonitor:
   # Requires the Prometheus operator CRDs. See docs/metrics.md for the exported metrics.
@@ -559,6 +566,9 @@ networkPolicy:
     # Who may reach the UI, API and /metrics (ingress controller, Prometheus...). Empty: any pod, port http only.
     # e.g. - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
     from: []
+    # Who may reach /metrics on metrics.port (Prometheus). Empty: any pod.
+    # e.g. - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+    metricsFrom: []
   egress:
     # Kubernetes API servers (in-cluster and remote), registries, Helm repositories, git hosts and the
     # Trivy database registries. Add the ports of registries or API servers that use other ones.

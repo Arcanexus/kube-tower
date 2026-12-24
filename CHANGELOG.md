@@ -36,6 +36,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- `/metrics` on a port of its own on the controller (Helm value `metrics.port`, `9090`, setting `metricsPort`,
+  `KUBE_TOWER_METRICS_PORT`), without login and not published by the ingress: with `auth.metricsPublic: true`
+  (the default), the whole inventory (clusters, workloads, images, vulnerabilities) was readable without login
+  through the ingress. The ServiceMonitor scrapes the new port; `networkPolicy.ingress.metricsFrom` says who
+  may reach it. `metrics.port: 0` keeps `/metrics` on the UI port.
 - Login: after 5 wrong passwords within 5 minutes, on the login page or in the Basic auth of the API
   (which had no delay at all), the account is locked until the first of them is 5 minutes old: the
   password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
