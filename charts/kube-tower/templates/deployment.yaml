@@ -217,6 +217,11 @@ spec:
               mountPath: /etc/kube-tower/git
               readOnly: true
             {{- end }}
+            {{- range $i, $h := $.Values.git.hosts }}
+            - name: git-host-{{ $i }}
+              mountPath: /etc/kube-tower/git-hosts/{{ $i }}
+              readOnly: true
+            {{- end }}
             {{- range $i, $t := include "kube-tower.notificationTargets" $ | fromJsonArray }}
             {{- if $t.existingSecret }}
             - name: notification-{{ $i }}
@@ -290,6 +295,14 @@ spec:
             secretName: {{ . }}
             items:
               - key: {{ ternary $.Values.git.secretKey "token" (not (empty $.Values.git.existingSecret)) }}
+                path: token
+        {{- end }}
+        {{- range $i, $h := $.Values.git.hosts }}
+        - name: git-host-{{ $i }}
+          secret:
+            secretName: {{ required "git.hosts[].existingSecret: the Secret holding the token of the host" $h.existingSecret }}
+            items:
+              - key: {{ $h.secretKey | default "token" }}
                 path: token
         {{- end }}
         {{- range $i, $t := include "kube-tower.notificationTargets" $ | fromJsonArray }}

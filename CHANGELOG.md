@@ -34,6 +34,13 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Git token per host: `git.tokenHosts` (setting `git.tokenHosts`) says which hosts get the git token, and
+  `git.hosts` (setting `git.tokenFiles`) gives a host a token of its own from an existing Secret. The one git
+  token was sent to every host of `git.rawUrlTemplates`, so a GitHub token also went to gitlab.com. Without
+  `tokenHosts` it still is, with a warning at startup.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

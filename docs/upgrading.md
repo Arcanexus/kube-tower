@@ -27,6 +27,9 @@ Read the [changelog](../CHANGELOG.md) for every change. What needs a step of you
 - Get the new items of each scan on ntfy with `notifications.targets`, or the ntfy server of the chart
   (`ntfy.enabled`), see [notifications](notifications.md). With `networkPolicy.enabled` and an external
   ntfy, its port (usually `443`) must be in `networkPolicy.egress.ports`.
+- With a git token (`git.existingSecret` or `git.token`), set `git.tokenHosts` to the host it is for
+  (`[github.com]`): without it the token still goes to every host of `config.git.rawUrlTemplates`, gitlab.com
+  included, and kube-tower logs a warning at startup. A token for another host goes in `git.hosts`.
 - From 1.5.0, the image and the chart are signed with cosign and the image carries its SBOM:
   [verify them](supply-chain.md) before deploying, or in an admission policy.
 - The Valkey of the chart now writes an append-only file (`redis.valkey.appendonly`). Set

@@ -108,6 +108,8 @@ git:
     gitlab.com: https://gitlab.com/{owner}/{repo}/-/raw/{ref}/{path}
   tokenEnv: GIT_TOKEN
   tokenFile: ""               # or a file (mounted Secret) re-read at each request, wins over tokenEnv
+  tokenHosts: []              # hosts the token is sent to, e.g. [github.com]; empty: every host (a warning is logged)
+  tokenFiles: {}              # a token of its own per host: {gitlab.com: /etc/kube-tower/git-hosts/0/token}
 internal:                      # between the processes, when the roles run apart
   taskTimeout: 30m             # a task not answered by then is given to another process
   batchSize: 50                # images or charts per task: a scan is shared by the worker and trivy processes
@@ -348,7 +350,8 @@ existing Secrets (ExternalSecrets, Sealed Secrets) outside a lab.
 | --- | --- | --- | --- |
 | Registry credentials, one Secret per registry | `registries.credentials[].existingSecret` (+ `usernameKey`, `passwordKey`) | `registries.credentials[].password` (+ `username`) | username / password or token |
 | Registry credentials, several at once | `registries.existingSecret` | `registries.dockerConfigJson` | a `kubernetes.io/dockerconfigjson` Secret |
-| Private git repositories holding charts | `git.existingSecret` / `git.secretKey` | `git.token` | a token |
+| Private git repositories holding charts | `git.existingSecret` / `git.secretKey` (sent to `git.tokenHosts`) | `git.token` | a token |
+| Private git repositories on another host | `git.hosts[].existingSecret` / `.secretKey` | no | the token of that host |
 | Login: admin password and session key | `auth.existingSecret` (keys `admin.password`, `session.key`) | no: created by kube-tower at startup, see [authentication](authentication.md) | random values |
 | OIDC client (SSO) | `auth.oidc.existingSecret` (+ `clientIdKey`, `clientSecretKey`) | no | the client id and the client secret |
 | Passwords of the local accounts | `auth.users[].existingSecret` (+ `passwordKey`) | no | a password |

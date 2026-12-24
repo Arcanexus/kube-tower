@@ -191,6 +191,19 @@ def test_no_git_token_no_volume(tmp_path):
     assert app_settings(tmp_path, docs).git.token_file == ""
 
 
+def test_git_token_per_host(tmp_path):
+    git = {"token": "ghp_x", "tokenHosts": ["github.com"], "hosts": [{"host": "gitlab.com", "existingSecret": "gl"}]}
+    docs = render(tmp_path, {"git": git})
+    assert volumes(docs)["git-host-0"]["secret"] == {"secretName": "gl", "items": [{"key": "token", "path": "token"}]}
+    mounts = {m["name"]: m["mountPath"] for m in container(docs)["volumeMounts"]}
+    assert mounts["git-host-0"] == "/etc/kube-tower/git-hosts/0"
+    settings = app_settings(tmp_path, docs).git
+    assert settings.token_hosts == ["github.com"]
+    assert settings.token_files == {"gitlab.com": "/etc/kube-tower/git-hosts/0/token"}
+    assert "git.hosts[].existingSecret" in render_error(tmp_path, {"git": {"hosts": [{"host": "gitlab.com"}]}})
+    assert "git.hosts[].host" in render_error(tmp_path, {"git": {"hosts": [{"existingSecret": "gl"}]}})
+
+
 def test_credentials_change_restarts_pod(tmp_path):
     def checksum(token):
         docs = render(tmp_path, {"git": {"token": token}})
