@@ -300,7 +300,12 @@ signed with `session.key`: nothing is stored on the server, so any ui pod serves
 the bottom of the sidebar.
 
 A wrong password is answered after one second, and logged with the name tried and the address of
-the client (`X-Forwarded-For` behind an ingress).
+the client (`X-Forwarded-For` behind an ingress). After 5 wrong passwords within 5 minutes, on the login
+page or in the Basic auth of the API, the account is locked until the first of them is 5 minutes old:
+its password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
+A right password clears the count. Each ui pod counts apart, so with `n` ui replicas a guesser gets at
+most `5 × n` tries per 5 minutes. Prefer [API keys](#api-keys) for scripts: they are random and not
+locked.
 
 ## API and metrics
 

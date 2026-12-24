@@ -36,6 +36,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Login: after 5 wrong passwords within 5 minutes, on the login page or in the Basic auth of the API
+  (which had no delay at all), the account is locked until the first of them is 5 minutes old: the
+  password is no longer checked, the login page says so and the API answers `429` with `Retry-After`.
 - Single sign-on: the signature of the ID token is now checked with the keys of the provider (`jwks_uri`)
   when it is RS256, RS384 or RS512 (Dex and most providers), instead of trusting the token endpoint
   alone. That matters for the Dex of the chart, reached in plain http inside the cluster. Other
