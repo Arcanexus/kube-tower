@@ -65,6 +65,7 @@ The full list with comments is the chart's
 | `trivy.cacheSizeLimit` | `3Gi` | `emptyDir` holding the Trivy database (standalone mode) |
 | `trivy.server.enabled` | `false` | Trivy server Deployment and Service; kube-tower then scans in client mode |
 | `trivy.server.image` | `{}` (= `trivy.image`) | Image of the Trivy server, merged over `trivy.image` |
+| `*.image.digest` (`redis.valkey`, `dex`, `ntfy`, `trivy`, `krr`) | `""` | The default images of the chart are pulled by digest (`tag@sha256:…`), checked when the chart is released. Another `tag` is pulled as it is; `digest` pins it |
 | `trivy.server.port` | `4954` | Port of the Trivy server Service |
 | `trivy.server.cacheSizeLimit` | `3Gi` | `emptyDir` holding the database of the Trivy server |
 | `trivy.server.resources` | 100m CPU / 256Mi requests, 1Gi memory limit | Trivy server resources |

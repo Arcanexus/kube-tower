@@ -34,6 +34,14 @@ All notable changes to this project are documented here. The format follows
   attestations) and an SPDX SBOM attested with cosign, also attached to each GitHub Release
   (`kube-tower-vX.Y.Z.spdx.json`). New documentation page *Signed images and SBOM*.
 
+### Security
+
+- Pinned dependencies: the Python packages of the image, transitive ones included, are installed from a lock
+  with the hashes of their files (`src/requirements.txt`, generated from `src/requirements.in`), the base image
+  is pinned by digest, and the default side images of the chart (Valkey, Dex, ntfy, Trivy, krr) are pulled by
+  digest. `image.digest` pins another one. A package or an image changed under the same version no longer gets
+  in.
+
 ### Fixed
 
 - After an outage of the cluster (API or DNS down) the inventory stayed empty for hours: a scan that fails,

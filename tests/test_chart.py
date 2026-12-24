@@ -283,7 +283,7 @@ def test_vulnerabilities_standalone_by_default(tmp_path):
     assert settings.trivy.binary == "/opt/trivy/bin/trivy"
     pod = docs[("Deployment", "kt-kube-tower")]["spec"]["template"]["spec"]
     (init,) = pod["initContainers"]
-    assert init["image"] == "ghcr.io/aquasecurity/trivy:0.76.2"
+    assert init["image"].split("@")[0] == "ghcr.io/aquasecurity/trivy:0.76.2"
     assert init["command"] == ["cp", "/usr/local/bin/trivy", "/opt/trivy/bin/trivy"]
     assert {"name": "trivy-bin", "mountPath": "/opt/trivy/bin", "readOnly": True} in container(docs)["volumeMounts"]
     assert volumes(docs)["trivy-bin"] == {"name": "trivy-bin", "emptyDir": {}}
@@ -308,7 +308,9 @@ def test_trivy_server(tmp_path):
     assert docs[("Deployment", "kt-kube-tower")]["spec"]["selector"]["matchLabels"] == kube_tower_selector
     trivy = server["spec"]["template"]["spec"]["containers"][0]
     assert trivy["args"] == ["server", "--listen", "0.0.0.0:4954", "--cache-dir", "/cache"]
-    assert trivy["image"] == "ghcr.io/aquasecurity/trivy:0.76.2" and trivy["securityContext"]["readOnlyRootFilesystem"]
+    assert (
+        trivy["image"].split("@")[0] == "ghcr.io/aquasecurity/trivy:0.76.2" and trivy["securityContext"]["readOnlyRootFilesystem"]
+    )
     assert "imagePullSecrets" not in server["spec"]["template"]["spec"]
 
     docs = render(
@@ -912,7 +914,7 @@ def test_krr(tmp_path):
     assert settings.resources.enabled and settings.resources.server_url == "http://kt-kube-tower-krr:8080"
     pod = docs[("Deployment", "kt-kube-tower-krr")]["spec"]["template"]["spec"]
     container = pod["containers"][0]
-    assert container["image"] == "robustadev/krr:v1.31.3" and pod["serviceAccountName"] == "kt-kube-tower-krr"
+    assert container["image"].split("@")[0] == "robustadev/krr:v1.31.3" and pod["serviceAccountName"] == "kt-kube-tower-krr"
     env = {e["name"]: e.get("value") for e in container["env"]}
     assert env["KRR_ALLOWED_USERS"] == "system:serviceaccount:default:kt-kube-tower"
     assert container["securityContext"]["readOnlyRootFilesystem"]
@@ -1045,3 +1047,45 @@ def test_ntfy_server(tmp_path):
 )
 def test_ntfy_server_errors(tmp_path, change, message):
     assert message in render_error(tmp_path, {"ntfy": {**NTFY, **change}})
+
+
+def test_default_side_images_pinned_by_digest(tmp_path):
+    every = {
+        **DISTRIBUTED,
+        "dex": {"enabled": True},
+        "krr": {"enabled": True},
+        "ntfy": {"enabled": True, "url": "https://ntfy.example.com", "existingSecret": "ntfy"},
+        "trivy": {"server": {"enabled": True}},
+        "auth": {"url": "https://kt.example.com"},
+    }
+    docs = render(tmp_path, every)
+    images = {
+        c["image"]
+        for d in docs.values()
+        if d.get("kind") in ("Deployment", "StatefulSet")
+        for c in d["spec"]["template"]["spec"].get("initContainers", []) + d["spec"]["template"]["spec"]["containers"]
+    }
+    values = yaml.safe_load((CHART / "values.yaml").read_text())
+    side = {values["redis"]["valkey"]["image"]["tag"], values["ntfy"]["image"]["tag"], values["dex"]["image"]["tag"]}
+    side |= {values["trivy"]["image"]["tag"], values["krr"]["image"]["tag"]}
+    pinned = {image for image in images if "@sha256:" in image}
+    # Every image but kube-tower's own, whose digest comes with the release of this chart
+    assert {image.split("@")[0].rsplit(":", 1)[1] for image in pinned} == side, images
+    assert images - pinned == {"ghcr.io/arcanexus/kube-tower:" + yaml.safe_load((CHART / "Chart.yaml").read_text())["appVersion"]}
+    # Another tag: pulled as it is; another digest: used
+    other = render(
+        tmp_path,
+        {
+            "trivy": {"image": {"tag": "0.99.0"}},
+            "redis": {"valkey": {"enabled": True, "image": {"digest": "sha256:" + "a" * 64}}},
+        },
+    )
+    images = {
+        c["image"]
+        for d in other.values()
+        if d.get("kind") == "Deployment"
+        for c in d["spec"]["template"]["spec"].get("initContainers", [])
+    }
+    assert "ghcr.io/aquasecurity/trivy:0.99.0" in images
+    valkey = next(d for (kind, name), d in other.items() if kind in ("Deployment", "StatefulSet") and "valkey" in name)
+    assert valkey["spec"]["template"]["spec"]["containers"][0]["image"].endswith("9.2.2@sha256:" + "a" * 64)

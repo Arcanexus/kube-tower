@@ -247,3 +247,24 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- toJson $targets }}
 {{- end }}
+
+{{- /*
+Digests of the default images of the chart, checked when the chart is released: an image keeps its
+digest only while it is the chart's default (repository and tag), so a tag set in the values is pulled
+as it is. image.digest pins another image. Keep this list in step with the tags of values.yaml (a test
+checks it).
+*/ -}}
+{{- define "kube-tower.imageDigests" -}}
+docker.io/valkey/valkey:9.2.2: sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d
+docker.io/binwiederhier/ntfy:v2.39.0: sha256:0d9454429e6ae94723076da75068319e9ad6a9a0d1a4cf73004ba9f21a48e16d
+ghcr.io/dexidp/dex:v2.46.1: sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+ghcr.io/aquasecurity/trivy:0.76.2: sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+robustadev/krr:v1.31.3: sha256:d2de97052ea5050b54fa03d4aea015425794f568e72244c90f235fa7dc7b7db8
+{{- end }}
+
+{{- /* repository:tag, with @digest from image.digest or, for a default image of the chart, its known digest */ -}}
+{{- define "kube-tower.image" -}}
+{{- $ref := printf "%s:%s" .repository (toString .tag) }}
+{{- $digest := .digest | default (get (include "kube-tower.imageDigests" . | fromYaml) $ref) }}
+{{- $ref }}{{ with $digest }}@{{ . }}{{ end }}
+{{- end }}

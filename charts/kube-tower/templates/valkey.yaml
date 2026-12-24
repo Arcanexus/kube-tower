@@ -36,7 +36,7 @@ spec:
       initContainers:
         # Volumes that ignore fsGroup (NFS): give /data to the user of Valkey before it starts
         - name: volume-permissions
-          image: "{{ $valkey.image.repository }}:{{ $valkey.image.tag }}"
+          image: {{ include "kube-tower.image" $valkey.image | quote }}
           imagePullPolicy: {{ $valkey.image.pullPolicy }}
           {{- $user := .Values.podSecurityContext.runAsUser | default 10001 }}
           {{- $group := .Values.podSecurityContext.runAsGroup | default $user }}
@@ -58,7 +58,7 @@ spec:
       {{- end }}
       containers:
         - name: valkey
-          image: "{{ $valkey.image.repository }}:{{ $valkey.image.tag }}"
+          image: {{ include "kube-tower.image" $valkey.image | quote }}
           imagePullPolicy: {{ $valkey.image.pullPolicy }}
           {{- $secret := include "kube-tower.redisSecretName" . }}
           args:
