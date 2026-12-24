@@ -105,6 +105,10 @@ spec:
             # The pods of the release (Valkey, Dex, Trivy server, krr) on the Pods tab of the Administration page
             - name: KUBE_TOWER_RELEASE
               value: {{ $.Release.Name | quote }}
+            {{- if and $controller $.Values.metrics.port }}
+            - name: KUBE_TOWER_METRICS_PORT
+              value: {{ $.Values.metrics.port | quote }}
+            {{- end }}
             {{- if and $distributed $controller }}
             - name: POD_NAME
               valueFrom:
@@ -130,6 +134,15 @@ spec:
                   name: {{ . }}
                   key: {{ ternary $.Values.redis.passwordKey "password" (not (empty $.Values.redis.existingSecret)) }}
             {{- end }}
+            {{- with include "kube-tower.redisGeneratedSecret" $ }}
+            # Generated password: read from the mounted Secret, which the controller creates when missing
+            - name: KUBE_TOWER_REDIS_PASSWORD_FILE
+              value: /etc/kube-tower/redis/password
+            {{- if $controller }}
+            - name: KUBE_TOWER_REDIS_PASSWORD_SECRET
+              value: {{ . | quote }}
+            {{- end }}
+            {{- end }}
             {{- end }}
             {{- with and $.Values.auth.enabled $.Values.auth.oidc.issuer (not $.Values.dex.enabled) (include "kube-tower.oidcSecretName" $) }}
             {{- if not $.Values.auth.oidc.clientId }}
@@ -154,6 +167,10 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+            {{- if and $controller $.Values.metrics.port }}
+            - name: metrics
+              containerPort: {{ $.Values.metrics.port }}
+            {{- end }}
           {{- with $.Values.startupProbe }}
           startupProbe:
             httpGet:
@@ -229,6 +246,11 @@ spec:
               readOnly: true
             {{- end }}
             {{- end }}
+            {{- end }}
+            {{- if and (include "kube-tower.redisGeneratedSecret" $) (or $distributed $controller) }}
+            - name: redis-password
+              mountPath: /etc/kube-tower/redis
+              readOnly: true
             {{- end }}
             {{- if and $.Values.auth.enabled (has "ui" $roles) }}
             - name: auth
@@ -314,6 +336,13 @@ spec:
             optional: true
         {{- end }}
         {{- end }}
+        {{- end }}
+        {{- with and (or $distributed $controller) (include "kube-tower.redisGeneratedSecret" $) }}
+        # Valkey password created by the controller when missing: optional, the kubelet mounts it once it exists
+        - name: redis-password
+          secret:
+            secretName: {{ . }}
+            optional: true
         {{- end }}
         {{- if and $.Values.auth.enabled (has "ui" $roles) }}
         # Created by the controller when missing: optional, the kubelet mounts it once it exists
