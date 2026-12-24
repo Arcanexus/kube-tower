@@ -36,6 +36,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Security
 
+- Pinned dependencies: the Python packages of the image, transitive ones included, are installed from a lock
+  with the hashes of their files (`src/requirements.txt`, generated from `src/requirements.in`), the base image
+  is pinned by digest, and the default side images of the chart (Valkey, Dex, ntfy, Trivy, krr) are pulled by
+  digest. `image.digest` pins another one. A package or an image changed under the same version no longer gets
+  in.
 - `proxy.forwardedAllowIps` (Helm value, `FORWARDED_ALLOW_IPS` of the ui pods): who may set `X-Forwarded-Proto`
   and `X-Forwarded-For`, `*` by default; set it to the pod CIDR. The address of a failed login in the logs
   is the one uvicorn trusts: it was the first entry of `X-Forwarded-For`, written by the client.

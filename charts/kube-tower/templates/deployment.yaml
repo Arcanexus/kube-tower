@@ -73,7 +73,7 @@ spec:
       {{- if $trivy }}
         # Copies the Trivy CLI from the official image, so the kube-tower image stays small
         - name: trivy
-          image: "{{ $.Values.trivy.image.repository }}:{{ $.Values.trivy.image.tag }}"
+          image: {{ include "kube-tower.image" $.Values.trivy.image | quote }}
           imagePullPolicy: {{ $.Values.trivy.image.pullPolicy }}
           command: ["cp", "/usr/local/bin/trivy", "/opt/trivy/bin/trivy"]
           securityContext:

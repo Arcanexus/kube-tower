@@ -30,7 +30,7 @@ jobs:
       - name: Install dependencies
         run: |
           pip install -U pip
-          pip install -r src/requirements.txt -r tests/requirements.txt
+          pip install --require-hashes -r src/requirements.txt && pip install -r tests/requirements.txt
       - name: Lint
         run: |
           ruff check src tests
@@ -130,5 +130,5 @@ jobs:
       - name: Chart rendering tests
         # Renders the chart with helm and checks the Secrets, mounts and that the app accepts the config
         run: |
-          pip install -r src/requirements.txt -r tests/requirements.txt
+          pip install --require-hashes -r src/requirements.txt && pip install -r tests/requirements.txt
           pytest tests/test_chart.py --no-cov

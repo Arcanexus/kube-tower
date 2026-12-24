@@ -101,6 +101,7 @@ redis:
       repository: docker.io/valkey/valkey
       tag: "9.2.2"
       pullPolicy: IfNotPresent
+      digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
     port: 6379
     # The inventory written to disk (append-only file, fsync every second) and read back when Valkey
     # restarts. Without a volume (persistence.enabled false) it only survives a restart of the container:
@@ -345,6 +346,7 @@ ntfy:
     repository: docker.io/binwiederhier/ntfy
     tag: v2.39.0
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   ingress:
     enabled: false              # for the host of ntfy.url
     className: ""
@@ -438,6 +440,7 @@ dex:
     repository: ghcr.io/dexidp/dex
     tag: v2.46.1
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   # Dex connectors (https://dexidp.io/docs/connectors/). Secrets as $ENV_VARS from dex.env / dex.envFrom:
   #   - type: github
   #     id: github
@@ -517,6 +520,7 @@ trivy:
     repository: ghcr.io/aquasecurity/trivy
     tag: "0.76.2"
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   # emptyDir holding the Trivy vulnerability database in standalone mode (no server)
   cacheSizeLimit: 3Gi
   # Trivy server (client/server mode): it holds and refreshes the vulnerability database, kube-tower
@@ -547,6 +551,7 @@ krr:
     repository: robustadev/krr
     tag: "v1.31.3"
     pullPolicy: IfNotPresent
+    digest: ""                  # sha256:... to pin another image; the default one is pinned by the chart
   port: 8080
   # Clusters analysed at the same time (each run reads Prometheus and the Kubernetes API of the cluster)
   concurrency: 2
