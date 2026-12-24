@@ -10,6 +10,7 @@
   {# Set by the chips above the results (ktToggleFilter) #}
   <input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="severity" value="{{ severity }}">
   <input type="hidden" name="fixable" value="{{ '1' if fixable }}"><input type="hidden" name="available" value="{{ update_available }}">
+  <input type="hidden" name="muted" value="{{ '1' if muted }}">
   <input type="hidden" name="sort" value="{{ listing.sort }}"><input type="hidden" name="dir" value="{{ listing.direction }}">
   {% if chips %}
   <div class="filter-chips">
@@ -26,7 +27,7 @@
 {% for w in warnings if w.startswith("Trivy") %}<p class="notice notice-warn">{{ icon("warning") }}{{ w }} <a href="administration?tab=scans#trivy">Administration</a></p>{% endfor %}
 <div class="chip-rows">
   {{ counters(matching, "status", status, "Version") }}
-  {{ available_chips(available_counts, update_available) }}
+  {{ available_chips(available_counts, update_available, "images", muted_count, muted) }}
   <div class="counters">
     <small class="counters-label">CVE</small>
     {% for s in Severity if s.value in ("critical", "high") %}

@@ -370,6 +370,8 @@ th[aria-sort="descending"]::after { content: "↓"; opacity: 1; color: var(--kt-
 .badge-unknown { background: var(--kt-unk-soft); color: var(--kt-unk); }
 .badge-not-deployed { background: var(--kt-unk-soft); color: var(--kt-unk); font-weight: 500; font-style: italic; }
 .badge-error { background: var(--kt-err-soft); color: var(--kt-err); }
+.badge-muted { background: var(--kt-unk-soft); color: var(--kt-unk); font-weight: 500; margin-left: .25rem; }
+.muted-list { opacity: .75; }
 .segment-up-to-date { background: #2e7d32; color: #fff; }
 .segment-outdated { background: #ef6c00; color: #fff; }
 .segment-unknown { background: #757575; color: #fff; }

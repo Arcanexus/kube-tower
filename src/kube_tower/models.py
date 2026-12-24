@@ -11,6 +11,16 @@ from enum import Enum, StrEnum
 from typing import Any, Union, get_args, get_origin, get_type_hints
 
 
+@dataclass
+class Muted:
+    """Why an update or a vulnerability is muted (a rule of `mutes`, see mutes.py), shown next to it."""
+
+    rule: str  # what the rule mutes, as written: `docker.io/library/redis 8.*`, `CVE-2024-1234`
+    reason: str = ""
+    expires: str = ""  # as written in the rule, "" when it never expires
+    versions: list[str] = field(default_factory=list)  # updates: the versions no longer proposed
+
+
 class Status(StrEnum):
     UP_TO_DATE = "up-to-date"
     OUTDATED = "outdated"
@@ -85,6 +95,7 @@ class Vulnerability:
     title: str = ""
     url: str = ""
     score: float | None = None  # CVSS score, when known
+    muted: Muted | None = None  # accepted by a rule of `mutes` (mutes.py): left out of the counts
 
 
 @dataclass
@@ -98,6 +109,8 @@ class VulnerabilityReport:
     os_eosl: bool = False  # the OS release is end of life: no more security fixes
     vulnerabilities: list[Vulnerability] = field(default_factory=list)
     message: str | None = None  # scan error
+    # Vulnerabilities accepted by a rule of `mutes`: out of `vulnerabilities`, so out of every count
+    muted: list[Vulnerability] = field(default_factory=list)
 
     def counts(self) -> dict[Severity, int]:
         out = dict.fromkeys(Severity, 0)
@@ -136,6 +149,7 @@ class ImageReport:
     # Platform manifests (linux/amd64...) of the multi-architecture image published under the tag, when read:
     # a runtime may report one of them as the running digest instead of the digest of the index.
     platform_digests: set[str] = field(default_factory=set)
+    muted: Muted | None = None  # update accepted by a rule of `mutes`: shown up to date
 
     @property
     def clusters(self) -> list[str]:
@@ -185,6 +199,7 @@ class ChartDependency:
     # latest of all, a new major version when it differs from this one.
     minor_version: str | None = None
     minor_released: datetime | None = None
+    muted: Muted | None = None  # update accepted by a rule of `mutes`: shown up to date
 
     @property
     def deployed(self) -> bool:
@@ -251,6 +266,7 @@ class ChartReport:
     # What deploys the chart: argocd (an Application), flux (a HelmRelease) or helm (a release installed
     # with the helm command). `application` and `app_namespace` are then the HelmRelease or the release.
     manager: str = "argocd"
+    muted: Muted | None = None  # update accepted by a rule of `mutes`: shown up to date
 
     @property
     def manager_label(self) -> str:
@@ -441,6 +457,7 @@ class PlatformVersion:
     minors_behind: int = 0  # cycles of the same major version released after this one
     major_latest: str = ""  # latest patch of the newest cycle of a higher major version, "" when none
     major_released: str = ""  # YYYY-MM-DD: release of major_latest
+    muted: list[Vulnerability] = field(default_factory=list)  # accepted by a rule of `mutes`
 
     def counts(self) -> dict[Severity, int]:
         out = dict.fromkeys(Severity, 0)

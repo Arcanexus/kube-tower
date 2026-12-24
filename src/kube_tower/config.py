@@ -361,19 +361,24 @@ class ApiKey:
 
     def expires_at(self) -> dt.datetime | None:
         """When the key stops working, None when it never expires. Raises ValueError on a value that is no date."""
-        value = self.expires
-        if value in ("", None):
-            return None
-        if isinstance(value, dt.datetime):
-            parsed = value
-        elif isinstance(value, dt.date):  # YAML reads 2027-06-30 as a date
-            return dt.datetime.combine(value + dt.timedelta(days=1), dt.time(), dt.UTC)
-        else:
-            text = str(value).strip()
-            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
-                return dt.datetime.combine(dt.date.fromisoformat(text) + dt.timedelta(days=1), dt.time(), dt.UTC)
-            parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
-        return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
+        return expiration(self.expires)
+
+
+def expiration(value: Any) -> dt.datetime | None:
+    """When an `expires` value (API keys, mute rules) ends: the end of the day (UTC) of a date (2027-06-30), or an
+    exact time (2027-06-30T12:00:00Z). None when empty (never). Raises ValueError on a value that is no date."""
+    if value in ("", None):
+        return None
+    if isinstance(value, dt.datetime):
+        parsed = value
+    elif isinstance(value, dt.date):  # YAML reads 2027-06-30 as a date
+        return dt.datetime.combine(value + dt.timedelta(days=1), dt.time(), dt.UTC)
+    else:
+        text = str(value).strip()
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            return dt.datetime.combine(dt.date.fromisoformat(text) + dt.timedelta(days=1), dt.time(), dt.UTC)
+        parsed = dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=dt.UTC)
 
 
 @dataclass
@@ -466,6 +471,41 @@ class AuthSettings:
 
 
 @dataclass
+class MuteRule:
+    """An update or a vulnerability accepted for now (mutes): no longer counted, shown as muted, never notified.
+
+    Updates: `image` (fnmatch on registry/repository, or on the whole reference) or `chart` (chart or subchart
+    name), with `version`, an fnmatch pattern on the versions proposed: the update shows again as soon as a
+    version outside it is published. Vulnerabilities: `cve` (fnmatch on the id), on every image or on those
+    matching `image`. `expires` (2027-03-31, or an exact time) ends the rule.
+    """
+
+    image: str = ""
+    chart: str = ""
+    cve: str = ""
+    version: str = "*"
+    reason: str = ""
+    expires: str = ""
+
+    @property
+    def kind(self) -> str:
+        """vulnerability, image or chart."""
+        return "vulnerability" if self.cve else "image" if self.image else "chart"
+
+    @property
+    def target(self) -> str:
+        """What the rule mutes, as written: `CVE-2024-1234 in nginx*`, `docker.io/library/redis 8.*`."""
+        if self.cve:
+            return f"{self.cve} in {self.image}" if self.image else self.cve
+        name = self.image or self.chart
+        return name if self.version in ("", "*") else f"{name} {self.version}"
+
+    def active(self, now: dt.datetime | None = None) -> bool:
+        end = expiration(self.expires)
+        return end is None or (now or dt.datetime.now(dt.UTC)) < end
+
+
+@dataclass
 class NotificationTarget:
     """Where the messages go (notify.py). The token is read from a file (mounted Secret) at each send."""
 
@@ -501,6 +541,7 @@ class Settings:
     redis: RedisSettings = field(default_factory=RedisSettings)
     auth: AuthSettings = field(default_factory=AuthSettings)
     notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
+    mutes: list[MuteRule] = field(default_factory=list)
 
     @property
     def distributed(self) -> bool:
@@ -558,6 +599,7 @@ def load_settings(path: str | None = None) -> Settings:
     check_internal(settings)
     check_auth(settings.auth)
     check_notifications(settings.notifications)
+    check_mutes(settings.mutes)
     return settings
 
 
@@ -599,6 +641,27 @@ def check_notifications(notifications: NotificationsSettings) -> None:
             raise ValueError(f"{key}: url must be the address of the ntfy server, such as https://ntfy.sh, without the topic")
         if not re.fullmatch(r"[-_A-Za-z0-9]{1,64}", str(target.topic)):
             raise ValueError(f"{key}: topic must be 1 to 64 letters, digits, - or _")
+
+
+def check_mutes(rules: list[MuteRule]) -> None:
+    """Each rule mutes one thing: an image or chart update, or a vulnerability (on every image or some)."""
+    for i, rule in enumerate(rules):
+        key = f"mutes[{i}]"
+        for name in ("image", "chart", "cve", "version", "reason"):
+            if not isinstance(getattr(rule, name), str):
+                raise ValueError(f"{key}.{name}: expected text, put it in quotes")
+        if rule.cve and rule.chart:
+            raise ValueError(f"{key}: cve mutes a vulnerability of images, it goes with image (or alone), not chart")
+        if not rule.cve and bool(rule.image) == bool(rule.chart):
+            raise ValueError(f"{key}: set image or chart (an update to mute), or cve (a vulnerability to mute)")
+        if rule.cve and rule.version not in ("", "*"):
+            raise ValueError(f"{key}: version is for updates; a vulnerability is muted whatever the version")
+        try:
+            expiration(rule.expires)
+        except (TypeError, ValueError):
+            raise ValueError(
+                f"{key}: expires {rule.expires!r} is not a date (2027-03-31) or a time (2027-03-31T12:00:00Z)"
+            ) from None
 
 
 def check_auth(auth: AuthSettings) -> None:
