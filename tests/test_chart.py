@@ -1083,6 +1083,8 @@ def test_forwarded_allow_ips(tmp_path):
     distributed = allowed({**DISTRIBUTED, "proxy": {"forwardedAllowIps": "10.42.0.0/16"}})
     assert distributed["kt-kube-tower-ui"] == "10.42.0.0/16"
     assert distributed["kt-kube-tower-controller"] is None  # no ingress traffic: the image default
+
+
 def test_frame_ancestors(tmp_path):
     assert app_settings(tmp_path, render(tmp_path, {})).frame_ancestors == []
     values = {"config": {"frameAncestors": ["https://home.example.com"]}}
