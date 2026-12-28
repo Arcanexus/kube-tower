@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-28
+
+### Changed
+
+- Dependencies (minor and patch releases): fastapi 0.168.1 → 0.168.4, uvicorn 0.57.0 → 0.58.0,
+  prometheus-client 0.26.0 → 0.27.0, `opentelemetry-api` 1.46.1 → 1.46.2; tests: fakeredis 2.41.0 → 2.42.0;
+  CI: `helm/kind-action` 1.14.0 → 1.15.2.
+
 ## [1.5.1] - 2026-12-24
 
 ### Fixed
