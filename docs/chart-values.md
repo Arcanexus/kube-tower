@@ -42,7 +42,7 @@ The full list with comments is the chart's
 | `auth.admin` / `.users` / `.anonymousRole` | `true` / `[]` / `""` | Built-in `admin` account, local accounts (`name`, `role`, `existingSecret`, `passwordKey`), role of the visitors not logged in |
 | `auth.roles` | `{}` | Roles besides `readonly` and `admin`: `{name: {permissions: [...], clusters: [...]}}`, see [RBAC](rbac.md) |
 | `auth.existingSecret` | `""` | Secret with `admin.password` and `session.key`; empty: `<release>-auth`, created by kube-tower when missing |
-| `auth.url` | `""` | URL users open kube-tower with, required by the SSO |
+| `auth.url` | `""` | URL users open kube-tower with, required by the SSO and by `mcp.oauth` |
 | `auth.oidc.issuer` / `.existingSecret` / `.clientIdKey` / `.clientSecretKey` / `.clientId` | `""` / `""` / `clientId` / `clientSecret` / `""` | Single sign-on with an OIDC provider, see [authentication](authentication.md#single-sign-on-oidc) |
 | `auth.oidc.adminGroups` / `.readonlyGroups` / `.roleGroups` / `.defaultRole` | `[]` / `[]` / `{}` / `readonly` | Roles from the groups of the user |
 | `auth.oidc.name` / `.scopes` / `.usernameClaim` / `.groupsClaim` / `.caFile` | `SSO` / `openid profile email groups` / `preferred_username` / `groups` / `""` | Login button, claims, private CA |
@@ -51,6 +51,8 @@ The full list with comments is the chart's
 | `auth.sessionDuration` / `.metricsPublic` | `24h` / `true` | Session length; with `metrics.port: 0`, `/metrics` open for Prometheus or behind the login |
 | `auth.apiKeys` | `[]` | API keys for scripts and home dashboards: `name`, `role`, `existingSecret`, `key` (default `apiKey`), `expires` (optional), see [authentication](authentication.md#api-keys) |
 | `auth.summaryPublic` | `false` | `/api/summary` behind the login (an API key...) or open for home dashboards |
+| `mcp.enabled` / `.actions` | `false` / `true` | [MCP server](mcp.md) on `<auth.url>mcp` for AI agents; the action tools for the roles with their permission |
+| `mcp.oauth.enabled` / `.accessTokenDuration` / `.refreshTokenDuration` / `.redirectUris` | `true` / `1h` / `30d` / `[]` | OAuth with kube-tower as the authorization server (needs `auth.url`); redirect URLs clients may register (patterns) |
 | `notifications.events` / `.maxLines` / `.url` | `[cluster-unreachable, cve-critical-fixable, update-major]` / `10` / `""` | What a scan tells on ntfy when it is new, lines per kind, link of the messages (empty: `auth.url`), see [notifications](notifications.md) |
 | `notifications.targets` | `[]` | ntfy servers and topics: `name`, `url`, `topic`, `existingSecret` and `tokenKey` (default `token`) of an access token |
 | `ntfy.enabled` / `.url` / `.topic` / `.existingSecret` | `false` / `""` / `kube-tower` / `""` | An [ntfy server of the chart](notifications.md#ntfy-of-the-chart), added to the targets as `ntfy`; `url` is its address for phones and browsers (own host name); the Secret holds `users`, `tokens` and `token` |

@@ -121,7 +121,14 @@ labels its pod, selected by the controller Service */ -}}
 {{- $_ := set $auth "url" .Values.auth.url }}
 {{- $_ := set $auth "dexUrl" (include "kube-tower.dexUrl" .) }}
 {{- end }}
+{{- if and .Values.mcp.enabled .Values.mcp.oauth.enabled }}
+{{- /* The MCP clients find the OAuth endpoints of kube-tower from its URL */ -}}
+{{- $_ := set $auth "url" (required "auth.url is required with mcp.oauth.enabled (the URL users open kube-tower with): set it, or mcp.oauth.enabled false for API keys only" $.Values.auth.url) }}
+{{- end }}
 {{- $_ := set $config "auth" $auth }}
+{{- end }}
+{{- if .Values.mcp.enabled }}
+{{- $_ := set $config "mcp" (deepCopy .Values.mcp) }}
 {{- end }}
 {{- /* Notifications: the tokens are mounted from their Secrets, only their file paths go in the config */ -}}
 {{- $notifications := deepCopy ($config.notifications | default dict) }}

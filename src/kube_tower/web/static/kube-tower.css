@@ -952,3 +952,8 @@ table.kt-sized { table-layout: fixed; min-width: 0; }
 table.kt-sized th, table.kt-sized td { overflow: hidden; text-overflow: ellipsis; }
 body.kt-col-resizing, body.kt-col-resizing * { cursor: col-resize !important; user-select: none !important; }
 @media (max-width: 768px) { .col-handle { display: none; } }
+.login.consent { max-width: 28rem; }
+.consent-title { font-size: 1.1rem; margin-bottom: .6rem; }
+.login .consent-actions { flex-direction: row; align-items: flex-start; gap: .5rem; font-weight: 400; }
+.consent-redirect { margin: 0; color: var(--kt-muted); }
+.mcp-command { font-size: .8rem; margin: .4rem 0 .8rem; white-space: pre-wrap; word-break: break-all; }

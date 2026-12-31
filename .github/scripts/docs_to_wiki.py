@@ -45,6 +45,7 @@ PAGES: list[tuple[str, list[tuple[str, str]]]] = [
         ("scaling.md", "Scaling"),
         ("metrics.md", "Metrics-and-Grafana"),
         ("dashboards.md", "Homepage-and-dashboards"),
+        ("mcp.md", "MCP"),
         ("notifications.md", "Notifications"),
         ("muting.md", "Muting"),
     ]),

@@ -230,3 +230,45 @@ def todo(snap: Snapshot, running: bool = False, cluster: str = "", limit: int = 
     items = [t for g in groups for t in g[:per_kind]]
     total = sum(len(g) for g in groups)
     return items[:limit], total
+
+
+def counters(snap: Snapshot, running: bool = True, cluster: str = "") -> dict:
+    """The figures of the Overview page as flat counters (GET /api/summary, the get_summary tool of the MCP
+    server). `cluster`: only this cluster; `running`: only the images a pod runs."""
+    s = summarize(snap, running=running, cluster=cluster)
+    _, to_do = todo(snap, running=running, cluster=cluster)
+    clusters = [c for c in snap.clusters if not cluster or c.name == cluster]
+    v = s.vulnerabilities
+    # Distinct CVEs of the images counted: one CVE found in several images counts once
+    images = [r for r in snap.images if (not running or r.running) and (not cluster or cluster in r.clusters)]
+    found = {
+        (x.id, x.severity)
+        for r in images
+        if r.vulnerabilities and not r.vulnerabilities.message
+        for x in r.vulnerabilities.vulnerabilities
+    }
+    return {
+        "clusters": len(clusters),
+        "clustersUnreachable": sum(1 for c in clusters if not c.reachable),
+        "images": s.images_total,
+        "imagesOutdated": s.images[Status.OUTDATED.value],
+        "imagesUpToDate": s.images[Status.UP_TO_DATE.value],
+        "imagesUnknown": s.images[Status.UNKNOWN.value],
+        "imagesError": s.images[Status.ERROR.value],
+        "imagesMinor": s.images_available["minor"],
+        "imagesMajor": s.images_available["major"],
+        "charts": s.charts_total,
+        "chartsOutdated": s.charts[Status.OUTDATED.value],
+        "chartsUpToDate": s.charts[Status.UP_TO_DATE.value],
+        "chartsError": s.charts[Status.ERROR.value],
+        "chartsMinor": s.charts_available["minor"],
+        "chartsMajor": s.charts_available["major"],
+        "imagesScanned": v.scanned,
+        "imagesCritical": v.images_with[Severity.CRITICAL],
+        "imagesHigh": v.images_with[Severity.HIGH],
+        "cvesCritical": sum(1 for _, sev in found if sev == Severity.CRITICAL),
+        "cvesHigh": sum(1 for _, sev in found if sev == Severity.HIGH),
+        "fixableCritical": v.fixable_critical,
+        "endOfLife": v.eosl,
+        "toDo": to_do,
+    }

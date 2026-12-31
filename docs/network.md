@@ -24,6 +24,8 @@ and its NetworkPolicy lets only the kube-tower pods reach it, even with `network
 | `/leaderz` | 200 on the active controller only (distributed mode) |
 | `/metrics` | Prometheus metrics of the last scan (controller, port `metrics`), see [metrics](metrics.md) |
 | `/api/...` | JSON API, see [API](api.md) |
+| `/mcp` | MCP server for AI agents (`mcp.enabled`), see [MCP server](mcp.md) |
+| `/.well-known/...`, `/oauth/...` | OAuth of the MCP server (`mcp.oauth.enabled`): metadata, client registration, approval, tokens |
 
 ## Outbound connections
 

@@ -575,6 +575,32 @@ class NotificationsSettings:
 
 
 @dataclass
+class McpOAuthSettings:
+    """OAuth 2.1 for the MCP clients (claude.ai, Claude Desktop...), with kube-tower as the authorization server:
+    the user logs in to kube-tower (local account or SSO) and approves the client, which gets tokens signed with
+    the session key. Needs auth.enabled and auth.url."""
+
+    enabled: bool = True
+    access_token_duration: int = 3600
+    # A refresh token gets a new access token without a new login: the user approves the client again after it.
+    refresh_token_duration: int = 30 * 86400
+    # redirect_uri a client may register (fnmatch patterns, e.g. https://claude.ai/api/mcp/auth_callback).
+    # Empty: any https URL, and http on the loopback (local clients: Claude Code, Claude Desktop, Cursor...).
+    redirect_uris: list[str] = field(default_factory=list)
+
+
+@dataclass
+class McpSettings:
+    """MCP server on /mcp (processes with the ui role), for AI agents: what is outdated, vulnerable, failing."""
+
+    enabled: bool = False
+    # Tools that start a scan, rescan an image or a chart, retry what failed: offered to the users and keys
+    # whose role has the scan, rescan or retry permission. false: read-only tools only, whatever the role.
+    actions: bool = True
+    oauth: McpOAuthSettings = field(default_factory=McpOAuthSettings)
+
+
+@dataclass
 class Settings:
     roles: list[str] = field(default_factory=lambda: ["all"])
     refresh_interval: int = 6 * 3600
@@ -592,6 +618,7 @@ class Settings:
     redis: RedisSettings = field(default_factory=RedisSettings)
     auth: AuthSettings = field(default_factory=AuthSettings)
     notifications: NotificationsSettings = field(default_factory=NotificationsSettings)
+    mcp: McpSettings = field(default_factory=McpSettings)
     mutes: list[MuteRule] = field(default_factory=list)
     # Origins allowed to show kube-tower in an iframe (CSP frame-ancestors): none by default.
     frame_ancestors: list[str] = field(default_factory=list)
@@ -664,6 +691,7 @@ def load_settings(path: str | None = None) -> Settings:
         settings.notifications.url = settings.auth.url
     check_notifications(settings.notifications)
     check_mutes(settings.mutes)
+    check_mcp(settings)
     if settings.git.shared_token_everywhere():
         hosts = ", ".join(sorted(set(settings.git.raw_url_templates) - set(settings.git.token_files)))
         logging.getLogger(__name__).warning(
@@ -735,6 +763,24 @@ def check_mutes(rules: list[MuteRule]) -> None:
             raise ValueError(
                 f"{key}: expires {rule.expires!r} is not a date (2027-03-31) or a time (2027-03-31T12:00:00Z)"
             ) from None
+
+
+def check_mcp(settings: Settings) -> None:
+    """OAuth of the MCP server: its URLs are made from auth.url."""
+    mcp, auth = settings.mcp, settings.auth
+    if mcp.enabled and mcp.oauth.enabled and auth.enabled and not auth.url.startswith(("https://", "http://")):
+        raise ValueError(
+            "auth.url is required by mcp.oauth (the URL users open kube-tower with, e.g. https://kube-tower.example.com/): "
+            "the MCP clients find the OAuth endpoints from it. Set it, or mcp.oauth.enabled false (API keys only)"
+        )
+    for name in ("access_token_duration", "refresh_token_duration"):
+        if getattr(mcp.oauth, name) <= 0:
+            raise ValueError(f"mcp.oauth.{_camel(name)} must be a positive duration")
+
+
+def _camel(name: str) -> str:
+    head, *rest = name.split("_")
+    return head + "".join(w.title() for w in rest)
 
 
 def check_auth(auth: AuthSettings) -> None:

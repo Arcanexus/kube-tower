@@ -91,8 +91,8 @@ opened with the old one. A change of role applies to the open sessions too.
 
 ## API keys
 
-Scripts and home dashboards ([Homepage, Dashy, Glance, Homarr](dashboards.md)) call the API with an API
-key rather than a password. Each key has a name, a role (`readonly`, `admin` or a role of `auth.roles`,
+Scripts, home dashboards ([Homepage, Dashy, Glance, Homarr](dashboards.md)) and AI agents (the
+[MCP server](mcp.md), which also offers OAuth) call the API with an API key rather than a password. Each key has a name, a role (`readonly`, `admin` or a role of `auth.roles`,
 which gives its permissions and clusters) and an optional expiration. The keys are declared in the values
 of the chart, as code; each key itself is in a Secret (an ExternalSecret works), never in the values:
 
@@ -325,7 +325,9 @@ controller (`metrics.port`, `9090`), without login and not published by the ingr
 `metrics.port: 0`, `/metrics` is on the UI port and stays open for Prometheus; with
 `metricsPublic: false` it then needs the Basic auth of a local account (`basicAuth` of the
 ServiceMonitor). `/api/summary`, the counters for [home dashboards](dashboards.md), needs a login like
-the rest of the API (an API key, typically); `summaryPublic: true` opens it.
+the rest of the API (an API key, typically); `summaryPublic: true` opens it. The [MCP server](mcp.md)
+(`/mcp`) takes an API key or an OAuth access token: kube-tower is its OAuth server, users approve an agent
+after their usual login (local account or SSO).
 
 ## Settings
 
@@ -351,7 +353,7 @@ auth:
       role: readonly
       keyFile: /etc/kube-tower/api-keys/0/apiKey   # or keyEnv: HOMEPAGE_API_KEY
       expires: ""              # "" (never), 2027-06-30 (last day) or 2027-06-30T12:00:00Z
-  url: ""                      # URL users open kube-tower with: the SSO sends them back to <url>auth/callback
+  url: ""                      # URL users open kube-tower with: the SSO sends them back to <url>auth/callback (and mcp.oauth needs it)
   oidc:
     name: SSO
     issuer: ""                 # empty: no SSO
