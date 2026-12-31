@@ -573,6 +573,23 @@ templates.env.globals.update(versioning=versioning, image_versions=image_version
 templates.env.filters.update(plural=plural, duration=duration, short_digest=short_digest, age=age)
 
 
+def mcp_context(request: Request, settings: Settings) -> dict | None:
+    """The MCP server on the API tab: its URL, how clients log in, the tools of the user who looks."""
+    if not settings.mcp.enabled:
+        return None
+    from kube_tower.web.mcp import offered
+
+    oauth = getattr(request.app.state, "oauth", None)
+    url = f"{oauth.resource}" if oauth else (f"{settings.auth.url.rstrip('/')}/mcp" if settings.auth.url else "")
+    return {
+        "url": url or str(request.url_for("mcp")),
+        "login": settings.auth.enabled,
+        "oauth": oauth is not None,
+        "tools": offered(settings.mcp.actions),
+        "actions": settings.mcp.actions,
+    }
+
+
 def mount(app: FastAPI) -> None:
     if settings := getattr(app.state, "settings", None):
         templates.env.globals["release_age_days"] = tuple(settings.images.release_age_days)
@@ -1040,8 +1057,10 @@ def mount(app: FastAPI) -> None:
                 "sections": settings_sections(settings),
                 "mutes": mute_cache(request.app).usage(backend.snapshot, getattr(backend, "revision", None), settings.mutes),
             }
-        elif tab == "api" and (auth := getattr(request.app.state, "auth", None)):
-            context = {"api_keys": [(k, k.expires_at(), auth.api_key_state(k)) for k in settings.auth.api_keys]}
+        elif tab == "api":
+            context = {"mcp": mcp_context(request, settings)}
+            if auth := getattr(request.app.state, "auth", None):
+                context["api_keys"] = [(k, k.expires_at(), auth.api_key_state(k)) for k in settings.auth.api_keys]
         elif tab == "logs":
             context = _log_context(request, level, q, role)
             lines, after = await _log_lines(request, 0, level, q, context["roles"])

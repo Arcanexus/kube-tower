@@ -433,6 +433,23 @@ auth:
     # PEM file of the CA of a provider with a private CA (mount it with extraVolumes / extraVolumeMounts)
     caFile: ""
 
+# MCP server on <auth.url>mcp for AI agents: Claude (claude.ai, Desktop, Code), Cursor, VS Code... (docs/mcp.md).
+# They log in with an API key of auth.apiKeys, or with OAuth: the user logs in to kube-tower and approves them.
+mcp:
+  enabled: false
+  # Tools that start a scan, rescan an image or a chart, retry what failed: offered to the keys and users whose
+  # role has the scan, rescan or retry permission. false: read-only tools only.
+  actions: true
+  # OAuth 2.1 with kube-tower as the authorization server (needs auth.enabled and auth.url)
+  oauth:
+    enabled: true
+    accessTokenDuration: 1h
+    # After it the user approves the client again
+    refreshTokenDuration: 30d
+    # redirect_uri a client may register (patterns, e.g. https://claude.ai/api/mcp/auth_callback). Empty: any
+    # https URL, http on the loopback (local clients) and app schemes (cursor://, vscode://).
+    redirectUris: []
+
 # Dex served by kube-tower on <auth.url>api/dex, like ArgoCD (needs auth.enabled and auth.url): users log in
 # with its connectors (GitHub, GitLab, LDAP, SAML, Google, Microsoft, OIDC...). kube-tower is its OIDC client;
 # the client secret is generated in the auth Secret (key dex.clientSecret). The roles come from the groups,

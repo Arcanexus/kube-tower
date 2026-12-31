@@ -32,10 +32,13 @@ log = logging.getLogger(__name__)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Reached without a session: probes, static files, the login page itself.
 OPEN_PATHS = ("/healthz", "/readyz", "/leaderz", "/login", "/auth/", "/api/dex/", "/static/")
+# OAuth of the MCP server (web/oauth.py): its metadata and the endpoints the clients call without a login.
+OAUTH_OPEN_PATHS = ("/.well-known/", "/oauth/register", "/oauth/token")
 OIDC_COOKIE = "kube_tower_oidc"  # state of a login with the provider, while the user is there
 OIDC_LOGIN_TIME = 600  # seconds to log in with the provider
 FAILED_LOGIN_DELAY = 1.0  # seconds: slows down password guessing
 # Who sends the request being served, for the templates: (login on, user).
+OAUTH_TOKEN_PREFIX = "kto_"  # access tokens of web/oauth.py
 current: ContextVar[tuple[bool, User | None]] = ContextVar("kube_tower_user", default=(False, None))
 
 
@@ -63,7 +66,8 @@ def required_permissions(method: str, path: str, query: dict) -> tuple[str, ...]
     """What a request needs besides a login: nothing for the pages, a permission for the actions, the Logs and
     Settings tabs."""
     if method not in SAFE_METHODS:
-        return () if path == "/logout" else ACTION_PERMISSIONS.get(path, PERMISSIONS)
+        # The tools of the MCP server check the permission of each action; approving an MCP client needs none.
+        return () if path in ("/logout", "/mcp", "/oauth/authorize") else ACTION_PERMISSIONS.get(path, PERMISSIONS)
     if path == "/logs/tail" or (path == "/administration" and query.get("tab") == "logs"):
         return ("logs",)
     if path == "/administration" and query.get("tab") == "settings":
@@ -146,7 +150,8 @@ def _client(request: Request) -> str:
     return request.client.host if request.client else "?"
 
 
-def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None) -> None:
+def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None, oauth=None) -> None:
+    """`oauth`: the authorization server of the MCP server (web/oauth.py), whose access tokens open /mcp."""
     from kube_tower.web.ui import templates  # the layout and its assets
 
     settings = auth.settings
@@ -170,6 +175,12 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
 
     def unauthenticated(request: Request) -> Response:
         path = request.url.path
+        if path == "/mcp":  # an MCP client finds there how to get a token (RFC 9728)
+            challenge = oauth.challenge() if oauth else 'Bearer realm="kube-tower"'
+            detail = "login required: an API key (X-API-Key or Authorization: Bearer)" + (
+                " or an OAuth access token" if oauth else ""
+            )
+            return JSONResponse({"detail": detail}, 401, {"WWW-Authenticate": challenge})
         if path.startswith("/api/") or path == "/metrics":
             headers = {} if request.headers.get("HX-Request") else {"WWW-Authenticate": 'Basic realm="kube-tower"'}
             detail = "login required: a session, an API key (X-API-Key or Authorization: Bearer) or Basic auth of a local user"
@@ -185,7 +196,12 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         refused = ""
         basic, wait = None, 0.0
         if key := api_key_of(request):  # a key given: no fallback to a session or the anonymous role
-            user, refused = auth.from_api_key(key)
+            if oauth is not None and key.startswith(OAUTH_TOKEN_PREFIX):
+                user, refused = oauth.user_of(key)
+                if user is not None and path != "/mcp":
+                    user, refused = None, "this OAuth access token is only for the MCP server (/mcp)"
+            else:
+                user, refused = auth.from_api_key(key)
         else:
             # Locked before this request (too many failed logins): its password is not checked
             if basic := auth.basic_credentials(request.headers.get("authorization", "")):
@@ -196,13 +212,15 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
         current.set((True, user))
         if (
             path.startswith(OPEN_PATHS)
+            or (oauth is not None and path.startswith(OAUTH_OPEN_PATHS))
             or (path == "/metrics" and settings.metrics_public)
             or (path == "/api/summary" and settings.summary_public)
         ):
             return await call_next(request)
         if refused:
             log.warning("%s %s from %s refused: %s", request.method, path, _client(request), refused)
-            return JSONResponse({"detail": refused}, status_code=401)
+            headers = {"WWW-Authenticate": oauth.challenge("invalid_token")} if oauth and path == "/mcp" else {}
+            return JSONResponse({"detail": refused}, status_code=401, headers=headers)
         if wait:
             log.warning("Basic auth of %r from %s refused: too many failed logins", basic[0], _client(request))
             return JSONResponse(
@@ -225,7 +243,7 @@ def add_login(app: FastAPI, auth: Authenticator, oidc: OidcClient | None = None)
                 ", ".join(missing),
             )
             return JSONResponse({"detail": f"permission {', '.join(missing)} needed"}, status_code=403)
-        if request.method not in SAFE_METHODS and path != "/logout":
+        if request.method not in SAFE_METHODS and path not in ("/logout", "/mcp", "/oauth/authorize"):  # they log themselves
             log.info("%s (%s): %s %s", user.name, user.role, request.method, path)
         return await call_next(request)
 

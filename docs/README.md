@@ -44,6 +44,7 @@ the CPU and memory each container reserves next to what it really uses.
 | [Resources](resources.md) | CPU and memory recommendations of krr from Prometheus: enabling, Prometheus, permissions |
 | [Scaling](scaling.md) | distributed mode: UI, controller, worker and Trivy pods, Valkey, sizing |
 | [Metrics and Grafana](metrics.md) | Prometheus metrics, PromQL examples, alerts, Grafana dashboard |
+| [MCP server](mcp.md) | AI agents (Claude, Cursor, VS Code) ask kube-tower what is outdated or vulnerable: API key or OAuth, tools |
 | [Homepage and dashboards](dashboards.md) | a kube-tower widget on Homepage, Dashy, Glance or Homarr, from `GET /api/summary` |
 | [Notifications](notifications.md) | one ntfy message per scan with what is new: unreachable clusters, critical CVEs, major updates; the ntfy of the chart |
 | [Muting](muting.md) | accept an update or a vulnerability for now: rules with a reason and an end date |

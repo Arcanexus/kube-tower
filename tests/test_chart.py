@@ -811,6 +811,19 @@ def test_auth_api_keys(tmp_path):
     )
 
 
+def test_mcp(tmp_path):
+    assert "mcp" not in yaml.safe_load(render(tmp_path, {})[("ConfigMap", "kt-kube-tower")]["data"]["config.yaml"])
+    values = {"mcp": {"enabled": True, "actions": False, "oauth": {"redirectUris": ["https://claude.ai/*"]}}}
+    assert "auth.url is required with mcp.oauth.enabled" in render_error(tmp_path, values)
+    docs = render(tmp_path, values | {"auth": {"url": "https://kt.example.com/"}})
+    settings = app_settings(tmp_path, docs)
+    assert settings.mcp.enabled and not settings.mcp.actions and settings.auth.url == "https://kt.example.com/"
+    assert settings.mcp.oauth.redirect_uris == ["https://claude.ai/*"] and settings.mcp.oauth.access_token_duration == 3600
+    # API keys only: no URL needed
+    docs = render(tmp_path, {"mcp": {"enabled": True, "oauth": {"enabled": False}}})
+    assert not app_settings(tmp_path, docs).mcp.oauth.enabled
+
+
 def test_auth_in_distributed_mode(tmp_path):
     docs = render(tmp_path, DISTRIBUTED | {"auth": {"enabled": True}})
     # Only the ui pods check the logins; the controller creates the Secret

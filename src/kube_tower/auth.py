@@ -246,14 +246,21 @@ class Authenticator:
         self.throttle.failed(name)
         return None
 
-    def sign(self, payload: dict) -> str:
-        """`payload` as a cookie value signed with the session key."""
-        body = _b64(json.dumps(payload, separators=(",", ":")).encode())
-        return f"{body}.{_b64(hmac.new(self._key(), body.encode(), hashlib.sha256).digest())}"
-
-    def unsign(self, value: str, now: float | None = None) -> dict | None:
-        """The payload of a value made by sign(), None when it is forged or expired (its `e`)."""
+    def _oauth_key(self) -> bytes:
+        """Key of the OAuth tokens of the MCP server, derived from the session key: a session cookie is no
+        token, a token is no session cookie."""
         key = self._key()
+        return hmac.new(key, b"kube-tower oauth tokens", hashlib.sha256).digest() if key else b""
+
+    def sign(self, payload: dict, oauth: bool = False) -> str:
+        """`payload` as a cookie value signed with the session key (`oauth`: with the key of the OAuth tokens)."""
+        key = self._oauth_key() if oauth else self._key()
+        body = _b64(json.dumps(payload, separators=(",", ":")).encode())
+        return f"{body}.{_b64(hmac.new(key, body.encode(), hashlib.sha256).digest())}"
+
+    def unsign(self, value: str, now: float | None = None, oauth: bool = False) -> dict | None:
+        """The payload of a value made by sign(), None when it is forged or expired (its `e`)."""
+        key = self._oauth_key() if oauth else self._key()
         body, _, signature = value.partition(".")
         if not key or not signature:
             return None
@@ -268,21 +275,25 @@ class Authenticator:
             return None
         return payload
 
+    def identity(self, user: User) -> dict:
+        """Who a session or an OAuth token is for: the roles of an SSO user, the password fingerprint of a local
+        one (a new password ends its sessions and tokens)."""
+        if user.source == "oidc":  # the roles from the groups at login: a change applies at the next login
+            return {"u": user.name, "s": "oidc", "r": list(user.roles)}
+        local = self._local(user.name)
+        return {"u": user.name, "f": self._fingerprint(self._password(local)) if local else ""}
+
     def session(self, user: User, now: float | None = None) -> str:
         """The cookie value of a new session."""
-        payload = {"u": user.name, "e": int((now or time.time()) + self.settings.session_duration)}
-        if user.source == "oidc":  # the roles from the groups at login: a change applies at the next login
-            payload |= {"s": "oidc", "r": list(user.roles)}
-        else:
-            local = self._local(user.name)
-            payload["f"] = self._fingerprint(self._password(local)) if local else ""
-        return self.sign(payload)
+        return self.sign(self.identity(user) | {"e": int((now or time.time()) + self.settings.session_duration)})
 
     def from_session(self, value: str, now: float | None = None) -> User | None:
         """The user of a session cookie, None when it is forged, expired, or its password changed."""
         payload = self.unsign(value, now)
-        if payload is None:
-            return None
+        return None if payload is None else self.from_identity(payload)
+
+    def from_identity(self, payload: dict) -> User | None:
+        """The user of a payload made by identity(), None when its password or its roles changed since."""
         if payload.get("s") == "oidc":
             roles = payload.get("r")
             roles = [roles] if isinstance(roles, str) else roles if isinstance(roles, list) else []  # str: 1.1 sessions

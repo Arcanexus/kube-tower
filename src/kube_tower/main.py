@@ -29,11 +29,12 @@ from kube_tower.processes import Processes, process_name
 from kube_tower.scanner import Scanner
 from kube_tower.store import redis_store
 from kube_tower.tasks import QueueRunner
-from kube_tower.web import api, metrics, ui
+from kube_tower.web import api, mcp, metrics, ui
 from kube_tower.web.csrf import add_csrf_protection
 from kube_tower.web.dex import add_dex_proxy
 from kube_tower.web.headers import add_security_headers
 from kube_tower.web.login import add_login
+from kube_tower.web.oauth import OAuth, add_oauth
 from kube_tower.worker import Worker
 
 # The scans run in threads, which share the GIL with the web server: hand it over every millisecond
@@ -253,8 +254,13 @@ def create_app(
         app.include_router(api.router)
         ui.mount(app)
         add_csrf_protection(app)
+        if settings.mcp.enabled:
+            app.include_router(mcp.router)
+        oauth = OAuth(auth, settings) if auth is not None and settings.mcp.enabled and settings.mcp.oauth.enabled else None
+        if oauth is not None:
+            add_oauth(app, oauth)
         if auth is not None:
-            add_login(app, auth)
+            add_login(app, auth, oauth=oauth)
             if settings.auth.dex_url:
                 add_dex_proxy(app, settings.auth.dex_url, settings.auth.oidc.issuer)
         add_security_headers(app, settings.frame_ancestors)  # last: outermost, on the login answers too

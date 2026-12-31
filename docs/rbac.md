@@ -130,6 +130,10 @@ and the Logs and Settings tabs are hidden.
 
 ![Administration page for a custom role](images/custom-role.png)
 
+The [MCP server](mcp.md) follows the roles too: an agent sees the clusters of its key or of the user who
+approved it, and gets the `start_scan`, `rescan_image`, `rescan_chart` and `retry_failed` tools only with the
+`scan`, `rescan` or `retry` permission.
+
 Every action is logged with the user's name and roles, for example
 `alice (admin): POST /api/refresh`. Every refusal is logged too, with the permission missing:
 `bob (team-prod) not allowed to POST /api/refresh: permission scan needed`.

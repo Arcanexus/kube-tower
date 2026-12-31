@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- MCP server for AI agents (`mcp.enabled`, off by default): Claude (claude.ai, Desktop, Code), Cursor, VS Code or
+  any MCP client asks kube-tower on `<auth.url>mcp` what is outdated, vulnerable or failing. Streamable HTTP
+  without session (any ui replica answers), protocol `2026-07-28` and the earlier revisions from `2025-03-26`.
+  14 tools: `get_summary`, `list_todo`, `list_images`, `get_image`, `list_charts`, `get_chart`,
+  `list_vulnerabilities`, `get_vulnerability`, `list_clusters`, `get_scan_status`, and the actions
+  `start_scan`, `rescan_image`, `rescan_chart`, `retry_failed`, offered only to the roles with the `scan`,
+  `rescan` or `retry` permission (`mcp.actions: false`: none). Agents see what their key or user sees (roles,
+  clusters, mutes). They log in with an API key of `auth.apiKeys`, or with OAuth 2.1 (`mcp.oauth`, needs
+  `auth.url`): kube-tower is the authorization server of its MCP server, with dynamic client registration,
+  PKCE S256 and a page where the user, logged in as usual (local account or SSO), approves the agent and
+  chooses whether it may start scans. Nothing is stored: client ids, codes and tokens are signed with a key
+  derived from `session.key`; an access token (1 hour) only opens `/mcp`, a refresh token lasts 30 days, a new
+  password ends them. The Administration API tab shows the MCP server card. New documentation page *MCP*.
+
 ## [1.5.2] - 2026-12-28
 
 ### Changed

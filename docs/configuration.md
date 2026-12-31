@@ -135,7 +135,7 @@ auth:                          # login on the UI and the API, see authentication
   metricsPublic: true          # false: /metrics on the UI port needs the Basic auth of a local account
   summaryPublic: false         # true: /api/summary open without login (see dashboards.md)
   apiKeys: []                  # API keys: name, role, keyFile or keyEnv, expires, see authentication.md#api-keys
-  url: ""                      # URL users open kube-tower with (needed by the SSO)
+  url: ""                      # URL users open kube-tower with (needed by the SSO and the OAuth of the MCP server)
   oidc:                        # single sign-on, see authentication.md#single-sign-on-oidc
     issuer: ""                 # empty: no SSO
     clientId: ""               # empty: from $KUBE_TOWER_OIDC_CLIENT_ID (the chart reads it from auth.oidc.existingSecret)
@@ -148,6 +148,14 @@ notifications:                 # one ntfy message per scan with what is new, see
   events: [cluster-unreachable, cve-critical-fixable, update-major]   # also cve-critical, cve-high-fixable, update-minor
   maxLines: 10                 # lines of each kind in a message
   targets: []                  # name, url (ntfy server), topic, tokenFile (set by the chart from existingSecret)
+mcp:                           # MCP server on /mcp for AI agents, see mcp.md
+  enabled: false
+  actions: true                # offer start_scan, rescan_* and retry_failed to the roles with their permission
+  oauth:                       # kube-tower as the OAuth server of its MCP server (needs auth.enabled and auth.url)
+    enabled: true              # false: API keys only
+    accessTokenDuration: 1h
+    refreshTokenDuration: 30d  # then the user approves the client again
+    redirectUris: []           # redirect URLs clients may register (patterns); empty: https, loopback, app schemes
 frameAncestors: []             # origins allowed to show kube-tower in an iframe (CSP frame-ancestors); empty: none
 metricsPort: 0                 # >0: /metrics on a port of its own (the chart sets 9090, metrics.port), not on the UI port
 mutes: []                      # updates and vulnerabilities accepted for now: image or chart + version, or cve; reason, expires, see muting.md
@@ -176,6 +184,7 @@ Environment overrides: `KUBE_TOWER_LOG_LEVEL`, `KUBE_TOWER_REFRESH_INTERVAL`, `K
 | `logs` | [Logs tab](ui-administration.md#logs) |
 | `notifications` | [notifications](notifications.md) |
 | `mutes` | [muting](muting.md) |
+| `mcp` | [MCP server](mcp.md) |
 
 ## Security
 

@@ -19,7 +19,9 @@ log = logging.getLogger(__name__)
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 # Dex (served on /api/dex/) gets the answers of the identity providers, a SAML POST from another site among them.
-EXEMPT_PATHS = ("/api/dex/",)
+# The OAuth client registration and token endpoints of the MCP server take no cookie: a page of another site
+# (an MCP client in a browser) may call them.
+EXEMPT_PATHS = ("/api/dex/", "/oauth/register", "/oauth/token")
 
 
 def cross_site(request: Request) -> str | None:

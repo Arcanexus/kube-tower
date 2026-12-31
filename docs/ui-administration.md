@@ -65,7 +65,11 @@ Links to the API documentation (`api/docs`), the last scan as JSON (`api/snapsho
 (`metrics`), and the list of the endpoints, among them `api/summary` for [home dashboards](dashboards.md).
 With the login on, the **API keys** of `auth.apiKeys`: name, role, expiration and whether each one is
 **valid**, **expired**, in the **wrong format** or its **key missing**, never the keys themselves (see
-[API keys](authentication.md#api-keys)). See [API](api.md).
+[API keys](authentication.md#api-keys)). With `mcp.enabled`, the **MCP server** card: its URL, how agents
+log in (API key, OAuth), the command that adds it to Claude Code and the tools you may call (see
+[MCP server](mcp.md)). See [API](api.md).
+
+![MCP server card](images/mcp-api.png)
 
 ## Logs
 

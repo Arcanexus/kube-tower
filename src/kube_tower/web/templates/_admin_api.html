@@ -18,12 +18,25 @@
       <tr><td><code>POST api/rescan/chart?…</code></td><td><small>Checks a chart and its subcharts again.</small></td></tr>
       <tr><td><code>POST api/administration/…</code></td><td><small>The actions of the Scans and Trivy tab: <code>retry-failed</code>, <code>trivy-db</code>, <code>connectivity</code>.</small></td></tr>
       <tr><td><code>GET api/administration/unused-images</code></td><td><small>Images cached on nodes that no workload uses, per cluster.</small></td></tr>
+      <tr><td><code>POST mcp</code></td><td><small>The MCP server for AI agents (<code>mcp.enabled</code>), see below.</small></td></tr>
       <tr><td><code>GET metrics</code></td><td><small>Prometheus metrics: outdated images and charts, vulnerabilities, clusters, scans.</small></td></tr>
       <tr><td><code>GET healthz</code>, <code>readyz</code></td><td><small>Probes of the pods.</small></td></tr>
     </tbody>
   </table>
   </div>
 </article>
+{% if mcp %}
+<article id="mcp">
+  <header>{{ icon("plug") }}MCP server</header>
+  <p><small>AI agents (Claude, Cursor, VS Code...) read kube-tower through its MCP server, Streamable HTTP at <code>{{ mcp.url }}</code>.
+  {%- if not mcp.login %} The login is off: anyone who reaches it may use it.
+  {%- elif mcp.oauth %} They log in with an API key, or with OAuth: the user logs in to kube-tower and approves the agent, which then sees what they see.
+  {%- else %} They log in with an API key (<code>mcp.oauth.enabled</code> is false).{% endif %}</small></p>
+  <pre class="mcp-command"><code>claude mcp add --transport http kube-tower {{ mcp.url }}{% if mcp.login and not mcp.oauth %} --header "X-API-Key: $KUBE_TOWER_API_KEY"{% endif %}</code></pre>
+  <p><small>{% if mcp.actions %}Tools for you, the actions included as your role allows them:{% else %}Read-only tools (<code>mcp.actions</code> is false):{% endif %}
+  {% for t in mcp.tools %}<code>{{ t.name }}</code>{{ ", " if not loop.last }}{% endfor %}. See the <a href="https://github.com/Arcanexus/kube-tower/wiki/MCP" target="_blank" rel="noopener">MCP documentation</a> for the other clients.</small></p>
+</article>
+{% endif %}
 {% if api_keys is defined %}
 <article id="api-keys">
   <header>{{ icon("key") }}API keys</header>
