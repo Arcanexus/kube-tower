@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-31
+
 ### Added
 
 - MCP server for AI agents (`mcp.enabled`, off by default): Claude (claude.ai, Desktop, Code), Cursor, VS Code or
